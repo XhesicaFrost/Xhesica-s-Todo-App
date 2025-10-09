@@ -68,6 +68,7 @@ class Todo {
   bool isDone;
   Color? color;
   Priority priority; // 新增优先级字段
+  DateTime? deletedAt; // 软删除时间
 
   Todo({
     required this.title,
@@ -76,7 +77,40 @@ class Todo {
     this.isDone = false,
     this.color,
     this.priority = Priority.notImportantNotUrgent, // 默认为最低优先级
+    this.deletedAt,
   });
+
+  static const int trashRetentionDays = 7;
+
+  bool get isDeleted => deletedAt != null;
+
+  bool get isExpiredInTrash {
+    if (deletedAt == null) return false;
+    final now = DateTime.now();
+    return now.isAfter(
+      deletedAt!.add(const Duration(days: trashRetentionDays)),
+    );
+  }
+
+  Todo copyWith({
+    String? title,
+    String? description,
+    DateTime? dateTime,
+    bool? isDone,
+    Color? color,
+    Priority? priority,
+    DateTime? deletedAt,
+  }) {
+    return Todo(
+      title: title ?? this.title,
+      description: description ?? this.description,
+      dateTime: dateTime ?? this.dateTime,
+      isDone: isDone ?? this.isDone,
+      color: color ?? this.color,
+      priority: priority ?? this.priority,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
 
   // 转换为 JSON
   Map<String, dynamic> toJson() {
@@ -87,6 +121,7 @@ class Todo {
       'isDone': isDone,
       'color': color?.value, // 保存颜色值，可为null
       'priority': priority.index, // 保存枚举索引
+      'deletedAt': deletedAt?.toIso8601String(),
     };
   }
 
@@ -102,6 +137,10 @@ class Todo {
           json['priority'] != null
               ? Priority.values[json['priority']]
               : Priority.notImportantNotUrgent,
+      deletedAt:
+          json['deletedAt'] != null && json['deletedAt'].toString().isNotEmpty
+              ? DateTime.parse(json['deletedAt'])
+              : null,
     );
   }
 }

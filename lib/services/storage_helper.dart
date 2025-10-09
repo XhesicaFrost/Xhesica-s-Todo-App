@@ -11,8 +11,9 @@ class StorageHelper {
     return File('${directory.path}/todo_list.json');
   }
 
-  // 保存 todoList 到本地文件
   static Future<void> saveTodoList(List<Todo> todos) async {
+    todos.removeWhere((todo) => todo.isExpiredInTrash);
+
     final file = await _getLocalFile();
     final jsonData = jsonEncode(todos.map((todo) => todo.toJson()).toList());
     await file.writeAsString(jsonData);
@@ -24,8 +25,23 @@ class StorageHelper {
       final file = await _getLocalFile();
       if (await file.exists()) {
         final jsonData = await file.readAsString();
+        if (jsonData.trim().isEmpty) {
+          return [];
+        }
         final List<dynamic> data = jsonDecode(jsonData);
-        return data.map((item) => Todo.fromJson(item)).toList();
+        final todos = data.map((item) => Todo.fromJson(item)).toList();
+
+        final originalLength = todos.length;
+        todos.removeWhere((todo) => todo.isExpiredInTrash);
+
+        if (todos.length != originalLength) {
+          final jsonToPersist = jsonEncode(
+            todos.map((todo) => todo.toJson()).toList(),
+          );
+          await file.writeAsString(jsonToPersist);
+        }
+
+        return todos;
       }
     } catch (e) {
       print('Error loading todo list: $e');

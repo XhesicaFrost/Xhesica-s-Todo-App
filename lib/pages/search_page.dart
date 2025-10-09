@@ -37,8 +37,8 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _loadTodos() async {
     final todos = await StorageHelper.loadTodoList();
     setState(() {
-      _allTodos = todos;
-      _filteredTodos = todos;
+      _allTodos = todos.where((todo) => !todo.isDeleted).toList();
+      _filteredTodos = _allTodos;
     });
   }
 

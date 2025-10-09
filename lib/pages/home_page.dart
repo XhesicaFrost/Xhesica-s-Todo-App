@@ -5,6 +5,7 @@ import '../services/hitokoto_service.dart';
 import 'add_todo_page.dart';
 import 'edit_todo_page.dart';
 import 'search_page.dart';
+import 'trash_page.dart';
 
 class MyHomePage extends StatefulWidget {
   const MyHomePage({super.key, required this.title});
@@ -16,7 +17,8 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  List<Todo> todos = [];
+  List<Todo> _allTodos = [];
+  List<Todo> _activeTodos = [];
   String hitokotoText = "Loading...";
 
   @override
@@ -29,8 +31,77 @@ class _MyHomePageState extends State<MyHomePage> {
   Future<void> _loadTodoList() async {
     final loadedTodos = await StorageHelper.loadTodoList();
     setState(() {
-      todos = _sortTodos(loadedTodos);
+      _allTodos = loadedTodos;
+      _refreshActiveTodos();
     });
+  }
+
+  void _refreshActiveTodos() {
+    _activeTodos = _sortTodos(
+      _allTodos.where((todo) => !todo.isDeleted).toList(),
+    );
+  }
+
+  Future<void> _openTrash() async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder:
+            (context) => TrashPage(
+              trashedTodos: _allTodos.where((todo) => todo.isDeleted).toList(),
+              onRestore: _restoreTodo,
+              onDeleteForever: _deleteTodoPermanently,
+            ),
+      ),
+    );
+
+    if (changed == true) {
+      setState(() {
+        _refreshActiveTodos();
+      });
+    }
+  }
+
+  Future<void> _moveToTrash(Todo todo) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      todo.deletedAt = DateTime.now();
+      _refreshActiveTodos();
+    });
+    await StorageHelper.saveTodoList(_allTodos);
+
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('已移入回收站'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () {
+            setState(() {
+              todo.deletedAt = null;
+              _refreshActiveTodos();
+            });
+            StorageHelper.saveTodoList(_allTodos);
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _restoreTodo(Todo todo) async {
+    setState(() {
+      todo.deletedAt = null;
+      _refreshActiveTodos();
+    });
+    await StorageHelper.saveTodoList(_allTodos);
+  }
+
+  Future<void> _deleteTodoPermanently(Todo todo) async {
+    setState(() {
+      _allTodos.remove(todo);
+      _refreshActiveTodos();
+    });
+    await StorageHelper.saveTodoList(_allTodos);
   }
 
   List<Todo> _sortTodos(List<Todo> todoList) {
@@ -115,56 +186,83 @@ class _MyHomePageState extends State<MyHomePage> {
                   ),
                 ],
               ),
-              child: GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const SearchPage()),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(25),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search, color: Colors.grey.shade600, size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          '搜索您的 Todo...',
-                          style: TextStyle(
-                            color: Colors.grey.shade600,
-                            fontSize: 16,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const SearchPage(),
                           ),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(25),
+                          border: Border.all(color: Colors.grey.shade300),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.search,
+                              color: Colors.grey.shade600,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                '搜索您的 Todo...',
+                                style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.filter_list,
+                              color: Colors.grey.shade600,
+                              size: 20,
+                            ),
+                          ],
                         ),
                       ),
-                      Icon(
-                        Icons.filter_list,
-                        color: Colors.grey.shade600,
-                        size: 20,
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: _openTrash,
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('回收站'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(25),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
 
             // Todo 列表
             Expanded(
               child:
-                  todos.isEmpty
+                  _activeTodos.isEmpty
                       ? _buildEmptyState()
                       : ListView.builder(
-                        itemCount: todos.length,
+                        itemCount: _activeTodos.length,
                         itemBuilder: (context, index) {
-                          final todo = todos[index];
+                          final todo = _activeTodos[index];
                           final isOverdue = _isOverdue(todo);
 
                           return Container(
@@ -323,10 +421,7 @@ class _MyHomePageState extends State<MyHomePage> {
                               trailing: IconButton(
                                 icon: const Icon(Icons.delete),
                                 onPressed: () async {
-                                  setState(() {
-                                    todos.removeAt(index);
-                                  });
-                                  await StorageHelper.saveTodoList(todos);
+                                  await _moveToTrash(todo);
                                 },
                               ),
                               onTap: () async {
@@ -340,16 +435,13 @@ class _MyHomePageState extends State<MyHomePage> {
 
                                 if (result != null) {
                                   if (result == 'delete') {
-                                    setState(() {
-                                      todos.removeAt(index);
-                                    });
-                                    await StorageHelper.saveTodoList(todos);
+                                    await _moveToTrash(todo);
                                   } else {
                                     setState(() {
-                                      todos[index] = result;
-                                      todos = _sortTodos(todos);
+                                      _activeTodos[index] = result;
+                                      _refreshActiveTodos();
                                     });
-                                    await StorageHelper.saveTodoList(todos);
+                                    await StorageHelper.saveTodoList(_allTodos);
                                   }
                                 }
                               },
@@ -370,10 +462,10 @@ class _MyHomePageState extends State<MyHomePage> {
           );
           if (newTodo != null) {
             setState(() {
-              todos.add(newTodo);
-              todos = _sortTodos(todos);
+              _allTodos.add(newTodo);
+              _refreshActiveTodos();
             });
-            await StorageHelper.saveTodoList(todos);
+            await StorageHelper.saveTodoList(_allTodos);
           }
         },
       ),
