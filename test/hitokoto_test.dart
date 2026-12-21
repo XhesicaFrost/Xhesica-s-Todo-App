@@ -95,6 +95,7 @@ void main() {
       });
       await tester.pump(const Duration(seconds: 3));
       expect(calls, 1);
+      expect(find.text('Time is running out'), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
       expect(find.byType(AlertDialog), findsNothing);
       final refresh = find.byTooltip('刷新一言');
@@ -105,14 +106,18 @@ void main() {
       pending.complete(long);
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.text(long)).maxLines, 2);
+      expect(find.text('Time is running out'), findsNothing);
       await tester.tap(refresh);
       await tester.pumpAndSettle();
       expect(calls, 3);
-      expect(find.text(long), findsOneWidget);
+      expect(find.text('Time is running out'), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
-      await tester.tap(find.text(long));
+      await tester.tap(find.text('Time is running out'));
       await tester.pumpAndSettle();
-      expect(find.byType(SelectableText), findsOneWidget);
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        'Time is running out',
+      );
       await tester.tap(find.text('换一句'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('关闭'));

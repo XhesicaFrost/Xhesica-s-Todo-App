@@ -5,7 +5,7 @@ class HitokotoService {
   static const String _apiUrl =
       'https://v1.hitokoto.cn/?c=a&c=b&c=c&c=d&c=h&c=i&c=k&encode=text';
 
-  /// No replacement text on failure. The home page keeps the last good quote.
+  /// Return null on failure so the home page can display its fallback.
   static Future<String?> fetchHitokoto() async {
     final client = http.Client();
     try {

@@ -203,7 +203,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     _quote.value = (text: previous.text, loading: true);
     final text = await widget.fetchQuote();
     if (!mounted) return;
-    _quote.value = (text: text ?? previous.text, loading: false);
+    _quote.value = (text: text ?? 'Time is running out', loading: false);
   }
 
   void _showQuote() {
