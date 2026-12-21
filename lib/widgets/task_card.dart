@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/deadline.dart';
 import '../models/todo.dart';
+import 'panel_style.dart';
 
 class TaskCard extends StatelessWidget {
   const TaskCard({
@@ -9,213 +10,232 @@ class TaskCard extends StatelessWidget {
     required this.now,
     required this.onEdit,
     required this.onToggle,
-    this.featured = false,
+    this.compact = false,
   });
 
   final Todo todo;
   final DateTime now;
   final VoidCallback onEdit;
   final VoidCallback onToggle;
-  final bool featured;
-
-  Color _accent(Deadline deadline) {
-    if (deadline.overdue) {
-      return featured ? const Color(0xffff9699) : const Color(0xffbe334c);
-    }
-    if (deadline.left < const Duration(days: 1)) {
-      return featured ? const Color(0xffffc17e) : const Color(0xffad500e);
-    }
-    if (deadline.left >= const Duration(days: 7)) {
-      return featured ? const Color(0xff67dfcc) : const Color(0xff00786f);
-    }
-    return featured ? const Color(0xffc3b6ff) : const Color(0xff5943d6);
-  }
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final deadline = Deadline(todo, now);
-    final accent = _accent(deadline);
-    final ink = featured ? Colors.white : colors.onSurface;
-    final subtle = featured ? const Color(0xffd3d1e6) : colors.onSurfaceVariant;
-    final due = '${dueLabel(todo.dateTime, now)} 截止';
+    final accent = Horizon.of(deadline.left).color;
+    final due = dueLabel(todo.dateTime, now);
     final description = todo.description.trim().replaceAll(RegExp(r'\s+'), ' ');
-    final timerStyle = TextStyle(
-      color: accent,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      fontWeight: FontWeight.w700,
-      fontSize: 15,
-    );
-    final metaStyle = TextStyle(color: subtle, fontSize: 13);
-    final radius = BorderRadius.circular(featured ? 22 : 18);
+    const meta = TextStyle(color: PanelStyle.muted, fontSize: 12);
+    final radius = BorderRadius.circular(16);
     return Material(
-      color: featured ? const Color(0xff24223e) : colors.surface,
+      color: PanelStyle.surface,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side:
-            featured
-                ? BorderSide.none
-                : const BorderSide(color: Color(0xffe7e8f0)),
+        side: const BorderSide(color: PanelStyle.border),
       ),
       child: InkWell(
-        borderRadius: radius,
         onTap: onEdit,
+        borderRadius: radius,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            featured ? 20 : 16,
-            featured ? 12 : 6,
-            featured ? 20 : 16,
-            featured ? 19 : 16,
-          ),
+          padding: const EdgeInsets.fromLTRB(12, 6, 0, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  if (todo.color != null) ...[
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: todo.color,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: ink.withValues(alpha: .18)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  if (todo.priority != Priority.notImportantNotUrgent) ...[
-                    Tooltip(
-                      message: todo.priority.displayName,
-                      child: Icon(
-                        todo.priority.icon,
-                        color: todo.priority.color,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
                   Expanded(
                     child: Text(
                       todo.title,
-                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: featured ? 20 : 17,
-                        color: todo.isDone ? subtle : ink,
+                        color: todo.isDone ? PanelStyle.muted : PanelStyle.text,
                         decoration:
                             todo.isDone ? TextDecoration.lineThrough : null,
+                        fontSize: compact ? 14.5 : 17,
+                        height: 1.32,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                  IconButton(
-                    alignment: Alignment.centerRight,
-                    padding: EdgeInsets.zero,
-                    tooltip: todo.isDone ? '重新开启任务' : '完成任务',
-                    onPressed: onToggle,
-                    icon: Icon(
-                      todo.isDone
-                          ? Icons.check_circle_rounded
-                          : Icons.circle_outlined,
-                      color:
-                          todo.isDone
-                              ? colors.primary
-                              : featured
-                              ? Colors.white70
-                              : const Color(0xff9195aa),
-                      size: 25,
+                  SizedBox(
+                    width: 44,
+                    height: 48,
+                    child: IconButton(
+                      alignment: Alignment.center,
+                      padding: EdgeInsets.zero,
+                      tooltip: todo.isDone ? '重新开启任务' : '完成任务',
+                      onPressed: onToggle,
+                      icon: Icon(
+                        todo.isDone
+                            ? Icons.check_circle_rounded
+                            : Icons.circle_outlined,
+                        size: 22,
+                        color:
+                            todo.isDone
+                                ? PanelStyle.mint
+                                : const Color(0xff8b99ac),
+                      ),
                     ),
                   ),
                 ],
               ),
-              if (description.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: metaStyle,
-                  ),
-                ),
-              if (featured) ...[
-                const SizedBox(height: 4),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(deadline.overdue ? '已逾期' : '剩余', style: timerStyle),
-                      const SizedBox(width: 10),
-                      Text(
-                        deadline.time,
-                        style: timerStyle.copyWith(
-                          fontSize: 40,
-                          height: 1.2,
-                          letterSpacing: -.8,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ] else
-                _Pair(
-                  left: Text(due, style: metaStyle),
-                  right: Text(
-                    deadline.label,
-                    style: todo.isDone ? metaStyle : timerStyle,
-                  ),
-                ),
-              if (!todo.isDone) ...[
-                if (!featured) const SizedBox(height: 12),
-                LinearProgressIndicator(
-                  value: deadline.remaining,
-                  color:
-                      featured
-                          ? accent
-                          : deadline.left < const Duration(days: 1)
-                          ? const Color(0xfff39a46)
-                          : Color.lerp(accent, Colors.white, .16),
-                  backgroundColor:
-                      featured ? Colors.white24 : const Color(0xffedeef5),
-                  minHeight: featured ? 8 : 6,
-                  borderRadius: BorderRadius.circular(12),
-                  semanticsLabel: '剩余时间',
-                  semanticsValue: deadline.percent,
-                ),
-                if (featured) ...[
-                  const SizedBox(height: 12),
-                  _Pair(
-                    left: Text(due, style: metaStyle),
-                    right: Text(deadline.percent, style: metaStyle),
-                  ),
-                ],
-              ],
+              if (compact)
+                Expanded(
+                  child: _details(deadline, description, due, meta, accent),
+                )
+              else
+                _details(deadline, description, due, meta, accent),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _details(
+    Deadline deadline,
+    String description,
+    String due,
+    TextStyle meta,
+    Color accent,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!compact && description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                description,
+                style: meta,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Row(
+            children: [
+              if (todo.color != null) ...[
+                CircleAvatar(radius: 4, backgroundColor: todo.color),
+                const SizedBox(width: 6),
+              ],
+              if (todo.priority != Priority.notImportantNotUrgent) ...[
+                Tooltip(
+                  message: todo.priority.displayName,
+                  child: Icon(
+                    todo.priority.icon,
+                    color: todo.priority.color,
+                    size: 14,
+                  ),
+                ),
+                const SizedBox(width: 3),
+              ],
+              Expanded(
+                child: Text(
+                  due,
+                  style: meta,
+                  semanticsLabel: '$due 截止',
+                  maxLines: compact ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          if (compact) const Spacer() else const SizedBox(height: 10),
+          if (!todo.isDone) ...[
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (deadline.overdue)
+                    Text(
+                      '逾期',
+                      semanticsLabel: '',
+                      style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    )
+                  else
+                    Icon(
+                      Icons.hourglass_bottom_rounded,
+                      size: 15,
+                      color: accent,
+                    ),
+                  const SizedBox(width: 5),
+                  Text(
+                    deadline.time,
+                    semanticsLabel: deadline.label,
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: PanelStyle.digits,
+                      fontSize: deadline.left.abs().inDays > 0 ? 19 : 23,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Semantics(
+              label: '剩余时间',
+              value: deadline.percent,
+              child: SizedBox(
+                width: double.infinity,
+                height: 7,
+                child: CustomPaint(
+                  painter: _TimeBar(deadline.remaining, accent),
+                ),
+              ),
+            ),
+          ] else
+            const Text(
+              '已完成',
+              style: TextStyle(
+                color: PanelStyle.mint,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-class _Pair extends StatelessWidget {
-  const _Pair({required this.left, required this.right});
-  final Widget left;
-  final Widget right;
+class _TimeBar extends CustomPainter {
+  const _TimeBar(this.value, this.color);
+  final double value;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 4,
-      children: [left, right],
-    ),
-  );
+  void paint(Canvas canvas, Size size) {
+    const gap = 2.0;
+    final count = (size.width / 9).round().clamp(1, 40);
+    final step = (size.width + gap) / count;
+    final paint = Paint();
+    for (var i = 0; i < count; i++) {
+      final rect = Rect.fromLTWH(i * step, 0, step - gap, size.height);
+      final segment = RRect.fromRectAndRadius(rect, const Radius.circular(1.5));
+      paint.color = PanelStyle.track;
+      canvas.drawRRect(segment, paint);
+      final fraction = (value * count - i).clamp(0.0, 1.0);
+      if (fraction == 0) continue;
+      paint.color = color;
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTWH(rect.left, 0, rect.width * fraction, size.height),
+      );
+      canvas.drawRRect(segment, paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TimeBar oldDelegate) =>
+      oldDelegate.value != value || oldDelegate.color != color;
 }

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/todo.dart';
+import '../models/deadline.dart';
+import '../widgets/deadline_panel.dart';
+import '../widgets/panel_style.dart';
 import '../services/storage_helper.dart';
 import '../services/hitokoto_service.dart';
 import '../widgets/live_clock.dart';
@@ -29,6 +32,13 @@ class _MyHomePageState extends State<MyHomePage> {
   bool _failed = false;
   bool _showDone = false;
   bool _byPriority = false;
+  bool _grid = true;
+  Horizon? _filter;
+
+  void _selectFilter(Horizon? value) => setState(() {
+    _showDone = false;
+    _filter = value;
+  });
 
   @override
   void initState() {
@@ -80,6 +90,7 @@ class _MyHomePageState extends State<MyHomePage> {
       await _change(() {
         if (todo == null) {
           _todos.add(result);
+          _filter = null;
           _showDone = false;
         } else {
           _todos[_todos.indexOf(todo)] = result;
@@ -183,25 +194,45 @@ class _MyHomePageState extends State<MyHomePage> {
       if (_byPriority && priority != 0) return priority;
       return a.dateTime.compareTo(b.dateTime);
     });
+    final size = MediaQuery.sizeOf(context);
+    final split = size.width >= 600 && size.height < 510;
     return Scaffold(
       body: SafeArea(
+        bottom: split,
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: const BoxConstraints(maxWidth: 1040),
             child: LiveClock(
               builder: (now) {
+                final overview = DeadlineOverview(active, now);
                 final items =
-                    _byPriority && !_showDone
+                    _filter != null
+                        ? overview.buckets[_filter]!
+                        : _byPriority && !_showDone
                         ? [
-                          ...sorted.where((t) => !t.dateTime.isAfter(now)),
+                          ...overview.buckets[Horizon.late]!,
                           ...sorted.where((t) => t.dateTime.isAfter(now)),
                         ]
                         : sorted;
-                return CustomScrollView(
+                final panel = Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: DeadlinePanel(
+                    overview: overview,
+                    now: now,
+                    selected: _filter,
+                    onFilter: _selectFilter,
+                    onEdit: _edit,
+                  ),
+                );
+                final tasks = CustomScrollView(
                   slivers: [
+                    if (!split) ...[
+                      SliverToBoxAdapter(child: _header(now)),
+                      SliverToBoxAdapter(child: panel),
+                    ],
                     SliverToBoxAdapter(
-                      child: _header(now, active.length, done.length),
+                      child: _toolbar(active.length, done.length),
                     ),
                     if (items.isEmpty)
                       SliverFillRemaining(
@@ -210,42 +241,26 @@ class _MyHomePageState extends State<MyHomePage> {
                       )
                     else
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                        sliver: SliverList.builder(
-                          itemCount: items.length,
-                          itemBuilder: (context, index) {
-                            final todo = items[index];
-                            return Padding(
-                              key: ObjectKey(todo),
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: Dismissible(
-                                key: ObjectKey(todo),
-                                direction: DismissDirection.endToStart,
-                                background: Container(
-                                  decoration: BoxDecoration(
-                                    color:
-                                        Theme.of(
-                                          context,
-                                        ).colorScheme.errorContainer,
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  alignment: Alignment.centerRight,
-                                  padding: const EdgeInsets.all(20),
-                                  child: const Icon(Icons.delete_outline),
-                                ),
-                                onDismissed: (_) => _trash(todo),
-                                child: TaskCard(
-                                  todo: todo,
-                                  now: now,
-                                  featured: index == 0 && !_showDone,
-                                  onEdit: () => _edit(todo),
-                                  onToggle: () => _toggle(todo),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        sliver: _tasks(items, now),
                       ),
+                  ],
+                );
+                if (!split) return tasks;
+                return Row(
+                  children: [
+                    SizedBox(
+                      width: size.width.clamp(600, 840) * .47,
+                      child: ListView(
+                        primary: false,
+                        children: [_header(now), panel],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [Expanded(child: tasks), _createButton()],
+                      ),
+                    ),
                   ],
                 );
               },
@@ -253,128 +268,179 @@ class _MyHomePageState extends State<MyHomePage> {
           ),
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                onPressed: () => _edit(),
-                icon: const Icon(Icons.add_rounded, size: 22),
-                label: const Text(
-                  '新任务',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-              ),
+      bottomNavigationBar:
+          split ? null : SafeArea(top: false, child: _createButton()),
+    );
+  }
+
+  Widget _createButton() => Center(
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 540),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: PanelStyle.mint,
+            foregroundColor: PanelStyle.background,
+            minimumSize: const Size.fromHeight(50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
+          onPressed: () => _edit(),
+          icon: const Icon(Icons.add_rounded, size: 22),
+          label: const Text(
+            '新任务',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
         ),
+      ),
+    ),
+  );
+
+  Widget _tasks(List<Todo> items, DateTime now) {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.crossAxisExtent;
+        final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        final columns = ((width + 10) / 148).floor().clamp(1, 4);
+        final compact = _grid && columns > 1 && textScale <= 1.15;
+        Widget buildTile(BuildContext context, int index) {
+          final todo = items[index];
+          return Dismissible(
+            key: ObjectKey(todo),
+            direction: DismissDirection.endToStart,
+            background: Container(
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(Icons.delete_outline),
+            ),
+            onDismissed: (_) => _trash(todo),
+            child: TaskCard(
+              todo: todo,
+              now: now,
+              compact: compact,
+              onEdit: () => _edit(todo),
+              onToggle: () => _toggle(todo),
+            ),
+          );
+        }
+
+        if (!compact) {
+          return SliverList.separated(
+            itemCount: items.length,
+            itemBuilder: buildTile,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+          );
+        }
+        return SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            mainAxisExtent: 146 + (textScale - 1).clamp(0.0, 1.0) * 110,
+          ),
+          itemCount: items.length,
+          itemBuilder: buildTile,
+        );
+      },
+    );
+  }
+
+  Widget _header(DateTime now) {
+    final date = '${now.month}月${now.day}日  周${'一二三四五六日'[now.weekday - 1]}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 8, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  widget.title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 24,
+                  ),
+                ),
+                Text(
+                  date,
+                  style: const TextStyle(fontSize: 13, color: PanelStyle.muted),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: '搜索任务',
+            onPressed: _search,
+            icon: const Icon(Icons.search_rounded, size: 25),
+          ),
+          PopupMenuButton<String>(
+            tooltip: '更多',
+            icon: const Icon(Icons.more_horiz_rounded, size: 27),
+            onSelected: (value) => value == 'trash' ? _openTrash() : _quote(),
+            itemBuilder:
+                (_) => const [
+                  PopupMenuItem(value: 'trash', child: Text('回收站')),
+                  PopupMenuItem(value: 'quote', child: Text('每日一言')),
+                ],
+          ),
+        ],
       ),
     );
   }
 
-  Widget _header(DateTime now, int active, int done) {
-    final colors = Theme.of(context).colorScheme;
-    final date = '${now.month}月${now.day}日  星期${'一二三四五六日'[now.weekday - 1]}';
+  Widget _toolbar(int active, int done) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 22, 12, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.fromLTRB(18, 8, 8, 6),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Row(
+          Wrap(
+            spacing: 18,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      date,
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.title,
-                      style: const TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
+              if (_filter == null)
+                _tab(false, '进行中 $active')
+              else
+                ActionChip(
+                  label: Text(_filter!.label),
+                  avatar: const Icon(Icons.close, size: 16),
+                  onPressed: () => _selectFilter(null),
                 ),
-              ),
-              IconButton(
-                tooltip: '搜索任务',
-                onPressed: _search,
-                icon: const Icon(Icons.search_rounded, size: 27),
-              ),
-              PopupMenuButton<String>(
-                tooltip: '更多',
-                icon: const Icon(Icons.more_horiz_rounded, size: 28),
-                onSelected:
-                    (value) => value == 'trash' ? _openTrash() : _quote(),
-                itemBuilder:
-                    (_) => const [
-                      PopupMenuItem(value: 'trash', child: Text('回收站')),
-                      PopupMenuItem(value: 'quote', child: Text('每日一言')),
-                    ],
-              ),
+              _tab(true, '已完成 $done'),
             ],
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Wrap(
-                spacing: 18,
-                children: [_tab(false, '进行中 $active'), _tab(true, '已完成 $done')],
-              ),
               PopupMenuButton<bool>(
                 tooltip: '排序方式',
                 initialValue: _byPriority,
                 onSelected: (value) => setState(() => _byPriority = value),
+                icon: Icon(
+                  _byPriority ? Icons.flag_outlined : Icons.sort_rounded,
+                ),
                 itemBuilder:
                     (_) => const [
                       PopupMenuItem(value: false, child: Text('截止时间')),
                       PopupMenuItem(value: true, child: Text('优先级')),
                     ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 13,
-                    horizontal: 8,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.sort_rounded,
-                        size: 18,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _byPriority ? '优先级' : '截止时间',
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
+              ),
+              IconButton(
+                tooltip: _grid ? '切换到列表' : '切换到网格',
+                icon: Icon(
+                  _grid ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
+                  size: 21,
                 ),
+                onPressed: () => setState(() => _grid = !_grid),
               ),
             ],
           ),
@@ -384,30 +450,24 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 
   Widget _tab(bool done, String text) {
-    final selected = _showDone == done;
-    final colors = Theme.of(context).colorScheme;
+    final selected = done == _showDone;
     return Semantics(
-      selected: selected,
       button: true,
+      selected: selected,
       child: InkWell(
-        onTap: () => setState(() => _showDone = done),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: selected ? colors.primary : Colors.transparent,
-                width: 3,
-              ),
-            ),
-          ),
+        onTap:
+            () => setState(() {
+              _filter = null;
+              _showDone = done;
+            }),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 13),
           child: Text(
             text,
             style: TextStyle(
-              color: selected ? colors.primary : colors.onSurfaceVariant,
+              color: selected ? PanelStyle.text : PanelStyle.muted,
               fontSize: 16,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
             ),
           ),
         ),
@@ -417,25 +477,31 @@ class _MyHomePageState extends State<MyHomePage> {
 
   Widget _empty(bool hasDone) => Center(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
+      padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            _showDone
+            _filter != null
+                ? '这个时间段没有任务'
+                : _showDone
                 ? '还没有完成的任务'
                 : hasDone
                 ? '任务已全部完成'
                 : '还没有任务',
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 10),
-          Text(
-            _showDone ? '点任务右侧的圆圈即可完成' : '点「新任务」开始倒计时',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+          if (_filter != null)
+            TextButton(
+              onPressed: () => _selectFilter(null),
+              child: const Text('查看全部进行中任务'),
+            )
+          else
+            Text(
+              _showDone ? '点任务右侧的圆圈即可完成' : '点「新任务」开始倒计时',
+              style: const TextStyle(color: PanelStyle.muted),
             ),
-          ),
         ],
       ),
     ),

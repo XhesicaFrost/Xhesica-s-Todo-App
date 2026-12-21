@@ -53,3 +53,37 @@ class Deadline {
 
   String get label => todo.isDone ? time : '${overdue ? '已逾期' : '剩余'} $time';
 }
+
+enum Horizon {
+  late('已逾期'),
+  day('24 小时内'),
+  week('1–7 天'),
+  later('超过 7 天');
+
+  const Horizon(this.label);
+  final String label;
+
+  static Horizon of(Duration left) {
+    if (left <= Duration.zero) return late;
+    if (left <= const Duration(days: 1)) return day;
+    if (left <= const Duration(days: 7)) return week;
+    return later;
+  }
+}
+
+/// Global overview, independent of the current grid filter and sort order.
+class DeadlineOverview {
+  DeadlineOverview(List<Todo> active, DateTime now) {
+    for (final todo in active) {
+      final deadline = Deadline(todo, now);
+      final horizon = Horizon.of(deadline.left);
+      buckets[horizon]!.add(todo);
+      if (!deadline.overdue && (next == null || deadline.left < next!.left)) {
+        next = deadline;
+      }
+    }
+  }
+
+  final buckets = {for (final horizon in Horizon.values) horizon: <Todo>[]};
+  Deadline? next;
+}

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'pages/home_page.dart';
+import 'widgets/panel_style.dart';
 
 void main() => runApp(const MyApp());
 
@@ -9,13 +10,16 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const background = Color(0xfff5f6fa);
-    const primary = Color(0xff5847dd);
-    final scheme = ColorScheme.fromSeed(seedColor: primary).copyWith(
-      primary: primary,
-      surface: Colors.white,
-      onSurface: const Color(0xff191b30),
-      onSurfaceVariant: const Color(0xff62657b),
+    const background = PanelStyle.background;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: PanelStyle.mint,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: PanelStyle.mint,
+      onPrimary: const Color(0xff08231b),
+      surface: PanelStyle.surface,
+      onSurface: PanelStyle.text,
+      onSurfaceVariant: PanelStyle.muted,
     );
     return MaterialApp(
       title: "Xhesica's Todo App",
@@ -32,11 +36,11 @@ class MyApp extends StatelessWidget {
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: Colors.white,
+          fillColor: scheme.surface,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
-      home: const MyHomePage(title: '任务日志'),
+      home: const MyHomePage(title: '任务面板'),
     );
   }
 }

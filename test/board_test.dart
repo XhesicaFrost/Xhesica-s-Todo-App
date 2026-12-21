@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:todolist/models/todo.dart';
 import 'package:todolist/pages/home_page.dart';
 import 'package:todolist/widgets/task_card.dart';
+import 'package:todolist/widgets/deadline_panel.dart';
 import 'package:todolist/widgets/live_clock.dart';
 
 void main() {
@@ -10,7 +11,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: MyHomePage(
-          title: '任务日志',
+          title: '任务面板',
           load: () async => todos,
           save: (_) async {},
         ),
@@ -47,13 +48,13 @@ void main() {
     expect(todos.single.createdAt, created);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('交终稿'), findsOneWidget);
+    expect(tester.widget<TaskCard>(find.byType(TaskCard)).todo.title, '交终稿');
     await tester.tap(find.byTooltip('完成任务'));
     await tester.pumpAndSettle();
     expect(todos.single.isDone, isTrue);
     await tester.tap(find.text('已完成 1'));
     await tester.pumpAndSettle();
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.bySemanticsLabel('剩余时间'), findsNothing);
     await tester.tap(find.byTooltip('重新开启任务'));
     await tester.pumpAndSettle();
     expect(todos.single.isDone, isFalse);
@@ -202,4 +203,49 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+    'panel tracks the next deadline and filters the grid independently',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      final now = DateTime.now();
+      Todo due(String name, int hours) => Todo(
+        title: name,
+        description: '',
+        dateTime: now.add(Duration(hours: hours)),
+      );
+      final late = due('上周任务', -1);
+      final soon = due('短期任务', 2);
+      final later = due('远期任务', 240);
+      final finished = due('已交付', 1)..isDone = true;
+      final deleted = due('已删除', 1)..deletedAt = now;
+      await pumpBoard(tester, [later, late, soon, finished, deleted]);
+      DeadlinePanel panel() =>
+          tester.widget<DeadlinePanel>(find.byType(DeadlinePanel));
+      expect(panel().overview.next!.todo, soon);
+      expect(find.text('进行中 3'), findsOneWidget);
+      expect(find.text('已完成 1'), findsOneWidget);
+      await tester.tap(find.text('超过 7 天'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TaskCard>(find.byType(TaskCard)).todo, later);
+      expect(panel().overview.next!.todo, soon);
+      await tester.tap(find.text('24 小时内'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('完成任务'));
+      await tester.pumpAndSettle();
+      expect(panel().overview.next!.todo, later);
+      await tester.tap(find.text('查看全部进行中任务'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskCard), findsNWidgets(2));
+      await tester.tap(find.byTooltip('切换到列表'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TaskCard>(find.byType(TaskCard).first).compact,
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -91,7 +91,7 @@ class _SearchPageState extends State<SearchPage> {
     decoration: BoxDecoration(
       color:
           clear == null
-              ? Colors.white
+              ? Theme.of(context).colorScheme.surface
               : Theme.of(context).colorScheme.primaryContainer,
       borderRadius: BorderRadius.circular(16),
     ),

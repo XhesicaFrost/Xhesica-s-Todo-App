@@ -71,4 +71,25 @@ void main() {
       expect((await StorageHelper.loadTodoList()).single.isDone, isTrue);
     },
   );
+
+  test('deadline buckets roll over at 7 days, 24 hours, and zero', () {
+    final short = task();
+    final day = task().copyWith(dateTime: end.add(const Duration(days: 1)));
+    final week = task().copyWith(dateTime: end.add(const Duration(days: 7)));
+    final active = [week, day, short];
+    final before = DeadlineOverview(
+      active,
+      end.subtract(const Duration(seconds: 1)),
+    );
+    expect(before.next!.todo, short);
+    expect(before.buckets[Horizon.later], [week]);
+    final at = DeadlineOverview(active, end);
+    expect(at.next!.todo, day);
+    expect(at.buckets[Horizon.late], [short]);
+    expect(at.buckets[Horizon.day], [day]);
+    expect(at.buckets[Horizon.week], [week]);
+    expect(at.buckets[Horizon.later], isEmpty);
+    expect(DeadlineOverview(active, week.dateTime).next, isNull);
+    expect(DeadlineOverview([], end).next, isNull);
+  });
 }

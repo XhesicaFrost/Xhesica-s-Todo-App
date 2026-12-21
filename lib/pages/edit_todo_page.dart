@@ -190,7 +190,7 @@ class _EditTodoPageState extends State<EditTodoPage> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      tileColor: Colors.white,
+                      tileColor: Theme.of(context).colorScheme.surface,
                       leading: const Icon(Icons.schedule_rounded),
                       title: const Text('截止时间'),
                       subtitle: Text(
@@ -235,7 +235,7 @@ class _EditTodoPageState extends State<EditTodoPage> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      tileColor: Colors.white,
+                      tileColor: Theme.of(context).colorScheme.surface,
                       leading: Icon(Icons.palette_outlined, color: _color),
                       title: const Text('任务颜色'),
                       trailing:

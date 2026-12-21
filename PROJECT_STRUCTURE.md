@@ -5,9 +5,11 @@
 | 模块 | 职责 |
 | --- | --- |
 | `models/todo.dart` | 任务字段、优先级、回收期限和 JSON 序列化 |
-| `models/deadline.dart` | 基于指定时刻计算剩余时间、逾期状态、百分比和显示文本 |
+| `models/deadline.dart` | 基于指定时刻计算剩余时间、逾期状态、百分比和显示文本，汇总各时间段的任务并选出最近的截止时间 |
 | `widgets/live_clock.dart` | 每个列表共用一个时钟，页面隐藏或应用进入后台时暂停，恢复后按当前时间刷新 |
-| `widgets/task_card.dart` | 首页和搜索结果共用的任务卡片 |
+| `widgets/deadline_panel.dart` | 显示下一项截止任务、剩余时间仪表和可筛选的时间分布 |
+| `widgets/panel_style.dart` | 面板配色、各时间段的颜色及等宽数字样式 |
+| `widgets/task_card.dart` | 网格和列表共用的任务卡片及分段时间条 |
 | `pages/home_page.dart` | 管理任务集合、排序、完成状态和页面间的数据更新 |
 | `pages/edit_todo_page.dart` | 新建和编辑共用表单，处理截止时间、快捷时长、颜色、优先级和备注 |
 | `pages/search_page.dart` | 在首页的任务集合中搜索和筛选，编辑及完成操作回传首页 |
