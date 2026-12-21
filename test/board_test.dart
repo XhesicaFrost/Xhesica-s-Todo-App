@@ -227,6 +227,9 @@ void main() {
       expect(panel().overview.next!.todo, soon);
       expect(find.text('进行中 3'), findsOneWidget);
       expect(find.text('已完成 1'), findsOneWidget);
+      expect(find.text('超过 7 天'), findsNothing);
+      await tester.tap(find.text('展开统计'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('超过 7 天'));
       await tester.pumpAndSettle();
       expect(tester.widget<TaskCard>(find.byType(TaskCard)).todo, later);

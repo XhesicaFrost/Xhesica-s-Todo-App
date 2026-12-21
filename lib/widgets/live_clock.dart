@@ -4,7 +4,12 @@ import 'package:flutter/widgets.dart';
 /// One clock per visible list. Read wall time on each tick and on resume,
 /// so suspension and delayed frames never accumulate countdown drift.
 class LiveClock extends StatefulWidget {
-  const LiveClock({super.key, required this.builder});
+  const LiveClock({
+    super.key,
+    required this.builder,
+    this.clock = DateTime.now,
+  });
+  final DateTime Function() clock;
   final Widget Function(DateTime now) builder;
 
   @override
@@ -54,5 +59,5 @@ class _LiveClockState extends State<LiveClock> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(DateTime.now());
+  Widget build(BuildContext context) => widget.builder(widget.clock());
 }

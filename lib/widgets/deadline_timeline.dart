@@ -4,20 +4,20 @@ import '../models/deadline.dart';
 import '../models/todo.dart';
 import 'panel_style.dart';
 
-/// Uses the same (now, now + 24h] bucket as the dashboard's day filter.
+/// Real deadlines and previews of upcoming repeat cycles in (now, now + 24h].
 class DeadlineTimeline extends StatelessWidget {
   const DeadlineTimeline({
     super.key,
     required this.now,
-    required this.tasks,
+    required this.events,
     required this.onEdit,
   });
 
   final DateTime now;
-  final List<Todo> tasks;
+  final List<TimelineEvent> events;
   final ValueChanged<Todo> onEdit;
 
-  Future<void> _openAgenda(BuildContext context, List<Todo> events) async {
+  Future<void> _openAgenda(BuildContext context) async {
     final choice = await showModalBottomSheet<Todo>(
       context: context,
       showDragHandle: true,
@@ -37,11 +37,14 @@ class DeadlineTimeline extends StatelessWidget {
                     shrinkWrap: true,
                     itemCount: events.length,
                     itemBuilder: (context, i) {
-                      final task = events[i];
+                      final event = events[i];
+                      final task = event.todo;
                       return ListTile(
                         title: Text(task.title),
                         subtitle: Text(
-                          dueLabel(task.dateTime, now),
+                          event.dateTime != task.dateTime
+                              ? '下次 · ${dueLabel(event.dateTime, now)}'
+                              : dueLabel(event.dateTime, now),
                           style: TextStyle(color: Horizon.day.color),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
@@ -59,7 +62,6 @@ class DeadlineTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final events = [...tasks]..sort((a, b) => a.dateTime.compareTo(b.dateTime));
     final positions = [
       for (final task in events)
         task.dateTime.difference(now).inMicroseconds /
@@ -89,11 +91,10 @@ class DeadlineTimeline extends StatelessWidget {
           button: events.isNotEmpty,
           label: events.isEmpty ? null : '未来 24 小时共 ${events.length} 项，点击查看日程',
           child: InkWell(
-            onTap: events.isEmpty ? null : () => _openAgenda(context, events),
+            onTap: events.isEmpty ? null : () => _openAgenda(context),
             borderRadius: BorderRadius.circular(10),
             child: Column(
               children: [
-                const Divider(height: 1, color: PanelStyle.border),
                 if (events.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
@@ -105,7 +106,7 @@ class DeadlineTimeline extends StatelessWidget {
                   )
                 else
                   SizedBox(
-                    height: 9 + 38 * scale,
+                    height: 53 * scale,
                     child: Stack(
                       children: [
                         for (final (i, group) in groups.indexed)
@@ -123,7 +124,7 @@ class DeadlineTimeline extends StatelessWidget {
                   ),
                 SizedBox(
                   width: double.infinity,
-                  height: 30,
+                  height: 38,
                   child: CustomPaint(
                     painter: _TimelinePainter(positions, groups, centers),
                   ),
@@ -162,8 +163,9 @@ class DeadlineTimeline extends StatelessWidget {
     );
   }
 
-  Widget _label(Todo task, int count) {
-    final due = task.dateTime;
+  Widget _label(TimelineEvent event, int count) {
+    final due = event.dateTime;
+    final task = event.todo;
     final day = DateUtils.isSameDay(now, due) ? '' : '明天 ';
     final time = '${two(due.hour)}:${two(due.minute)}';
     return Padding(
@@ -185,7 +187,8 @@ class DeadlineTimeline extends StatelessWidget {
           ),
           Text(
             task.title,
-            maxLines: 1,
+            textAlign: TextAlign.center,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12, color: PanelStyle.text),
           ),
@@ -197,7 +200,7 @@ class DeadlineTimeline extends StatelessWidget {
   // Split at the widest gaps first. Group markers less than 8 pixels
   // apart and compare absolute times so a clock tick never changes ties.
   static List<({int start, int end})> _groups(
-    List<Todo> events,
+    List<TimelineEvent> events,
     int capacity,
     double width,
   ) {
@@ -238,7 +241,7 @@ class _TimelinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const y = 18.0;
+    const y = 26.0;
     final width = size.width;
     final paint =
         Paint()

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/todo.dart';
 import '../models/deadline.dart';
@@ -15,9 +16,11 @@ class MyHomePage extends StatefulWidget {
   const MyHomePage({
     super.key,
     required this.title,
+    this.clock = DateTime.now,
     this.load = StorageHelper.loadTodoList,
     this.save = StorageHelper.saveTodoList,
   });
+  final DateTime Function() clock;
   final Future<List<Todo>> Function() load;
   final Future<void> Function(List<Todo>) save;
   final String title;
@@ -26,7 +29,8 @@ class MyHomePage extends StatefulWidget {
   State<MyHomePage> createState() => _MyHomePageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
+class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
+  Timer? _midnight;
   List<Todo> _todos = [];
   bool _loading = true;
   bool _failed = false;
@@ -43,7 +47,44 @@ class _MyHomePageState extends State<MyHomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshDay();
+  }
+
+  void _refreshDay() {
+    if (_refreshRepeats()) {
+      setState(() {});
+      _persist();
+    }
+  }
+
+  bool _refreshRepeats() {
+    _midnight?.cancel();
+    final now = widget.clock();
+    var changed = false;
+    var hasRepeat = false;
+    for (final todo in _todos) {
+      if (todo.repeat == null || todo.isDeleted) continue;
+      hasRepeat = true;
+      if (todo.refreshRepeat(now)) changed = true;
+    }
+    if (hasRepeat) {
+      final next = DateTime(now.year, now.month, now.day + 1);
+      _midnight = Timer(next.difference(now), _refreshDay);
+    }
+    return changed;
   }
 
   Future<void> _load() async {
@@ -54,6 +95,7 @@ class _MyHomePageState extends State<MyHomePage> {
         _todos = todos;
         _loading = _failed = false;
       });
+      if (_refreshRepeats()) await _persist();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -63,8 +105,15 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
-  Future<void> _change(VoidCallback update) async {
-    setState(update);
+  Future<void> _change(VoidCallback update) {
+    setState(() {
+      update();
+      _refreshRepeats();
+    });
+    return _persist();
+  }
+
+  Future<void> _persist() async {
     try {
       await widget.save(_todos);
     } catch (_) {
@@ -72,7 +121,7 @@ class _MyHomePageState extends State<MyHomePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('保存失败，修改暂时只保留在当前页面'),
-          action: SnackBarAction(label: '重试', onPressed: () => _change(() {})),
+          action: SnackBarAction(label: '重试', onPressed: _persist),
         ),
       );
     }
@@ -204,8 +253,9 @@ class _MyHomePageState extends State<MyHomePage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1040),
             child: LiveClock(
+              clock: widget.clock,
               builder: (now) {
-                final overview = DeadlineOverview(active, now);
+                final overview = DeadlineOverview(active, now, completed: done);
                 final items =
                     _filter != null
                         ? overview.buckets[_filter]!

@@ -26,6 +26,7 @@ class _SearchPageState extends State<SearchPage> {
   Priority? _priority;
   _Status? _status;
   bool? _hasColor;
+  bool? _repeating;
   DateTimeRange? _dates;
 
   @override
@@ -36,6 +37,7 @@ class _SearchPageState extends State<SearchPage> {
 
   bool _matches(Todo todo, DateTime now, String query) {
     if (todo.isDeleted) return false;
+    if (_repeating != null && (todo.repeat != null) != _repeating) return false;
     if (_priority != null && todo.priority != _priority) return false;
     if (_hasColor != null && (todo.color != null) != _hasColor) return false;
     if (_dates != null) {
@@ -134,6 +136,7 @@ class _SearchPageState extends State<SearchPage> {
                   _query.clear();
                   _priority = null;
                   _hasColor = null;
+                  _repeating = null;
                   _status = null;
                   _dates = null;
                 }),
@@ -174,6 +177,10 @@ class _SearchPageState extends State<SearchPage> {
                               spacing: 8,
                               runSpacing: 8,
                               children: [
+                                _filter('任务类型', _repeating, const {
+                                  false: '普通任务',
+                                  true: '重复任务',
+                                }, (v) => _repeating = v),
                                 _filter('优先级', _priority, {
                                   for (final p in Priority.values)
                                     p: p.displayName,

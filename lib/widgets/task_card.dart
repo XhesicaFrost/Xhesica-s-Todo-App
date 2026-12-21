@@ -117,6 +117,17 @@ class TaskCard extends StatelessWidget {
             ),
           Row(
             children: [
+              if (todo.repeat != null) ...[
+                Tooltip(
+                  message: '${todo.repeat!.frequency}重复',
+                  child: const Icon(
+                    Icons.repeat_rounded,
+                    size: 15,
+                    color: PanelStyle.mint,
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
               if (todo.color != null) ...[
                 CircleAvatar(radius: 4, backgroundColor: todo.color),
                 const SizedBox(width: 6),

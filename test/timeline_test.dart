@@ -68,7 +68,10 @@ void main() {
       await pumpPanel(tester, start.add(const Duration(minutes: 90)), events);
       expect(label('跨年'), findsNothing);
       expect(
-        tester.widget<DeadlineTimeline>(timeline).tasks.map((t) => t.title),
+        tester
+            .widget<DeadlineTimeline>(timeline)
+            .events
+            .map((event) => event.todo.title),
         contains('再等一分钟'),
       );
       await pumpPanel(tester, start.add(const Duration(days: 2)), events);

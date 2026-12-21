@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'repeat_schedule.dart';
 
 enum Priority {
   importantUrgent, // 重要且紧急
@@ -66,6 +67,8 @@ class Todo {
   String description;
   DateTime dateTime;
   final DateTime createdAt;
+  final RepeatSchedule? repeat;
+  DateTime? cycleStartedAt;
   bool isDone;
   Color? color;
   Priority priority; // 新增优先级字段
@@ -76,6 +79,8 @@ class Todo {
     required this.description,
     required this.dateTime,
     DateTime? createdAt,
+    this.repeat,
+    this.cycleStartedAt,
     this.isDone = false,
     this.color,
     this.priority = Priority.notImportantNotUrgent, // 默认为最低优先级
@@ -85,6 +90,21 @@ class Todo {
   static const int trashRetentionDays = 7;
 
   bool get isDeleted => deletedAt != null;
+
+  /// Keep one record per series. Jump straight to the current cycle after
+  /// time away, without generating missed tasks or modifying the trash.
+  bool refreshRepeat(DateTime now) {
+    final schedule = repeat;
+    if (schedule == null ||
+        isDeleted ||
+        !dateTime.isBefore(DateTime(now.year, now.month, now.day))) {
+      return false;
+    }
+    dateTime = schedule.onOrAfterDay(now);
+    cycleStartedAt = schedule.cycleStart(dateTime);
+    isDone = false;
+    return true;
+  }
 
   bool get isExpiredInTrash {
     if (deletedAt == null) return false;
@@ -105,6 +125,8 @@ class Todo {
   }) {
     return Todo(
       createdAt: createdAt,
+      repeat: repeat,
+      cycleStartedAt: cycleStartedAt,
       title: title ?? this.title,
       description: description ?? this.description,
       dateTime: dateTime ?? this.dateTime,
@@ -119,6 +141,9 @@ class Todo {
   Map<String, dynamic> toJson() {
     return {
       'createdAt': createdAt.toIso8601String(),
+      if (repeat != null) 'repeat': repeat!.toJson(),
+      if (cycleStartedAt != null)
+        'cycleStartedAt': cycleStartedAt!.toIso8601String(),
       'title': title,
       'description': description,
       'dateTime': dateTime.toIso8601String(),
@@ -133,6 +158,11 @@ class Todo {
   factory Todo.fromJson(Map<String, dynamic> json) {
     return Todo(
       createdAt: DateTime.tryParse(json['createdAt'] ?? ''),
+      repeat:
+          json['repeat'] == null
+              ? null
+              : RepeatSchedule.fromJson(json['repeat']),
+      cycleStartedAt: DateTime.tryParse(json['cycleStartedAt'] ?? ''),
       title: json['title'] ?? '',
       description: json['description'] ?? '',
       dateTime: DateTime.parse(json['dateTime']),

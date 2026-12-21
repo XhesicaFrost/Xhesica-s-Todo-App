@@ -5,7 +5,7 @@ import '../models/todo.dart';
 import 'panel_style.dart';
 import 'deadline_timeline.dart';
 
-class DeadlinePanel extends StatelessWidget {
+class DeadlinePanel extends StatefulWidget {
   const DeadlinePanel({
     super.key,
     required this.overview,
@@ -22,11 +22,18 @@ class DeadlinePanel extends StatelessWidget {
   final ValueChanged<Todo> onEdit;
 
   @override
+  State<DeadlinePanel> createState() => _DeadlinePanelState();
+}
+
+class _DeadlinePanelState extends State<DeadlinePanel> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
-    final next = overview.next;
-    final hasLate = overview.buckets[Horizon.late]!.isNotEmpty;
+    final next = widget.overview.next;
+    final hasLate = widget.overview.buckets[Horizon.late]!.isNotEmpty;
     final dial = InkWell(
-      onTap: next == null ? null : () => onEdit(next.todo),
+      onTap: next == null ? null : () => widget.onEdit(next.todo),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 16, 16, 12),
         child: LayoutBuilder(
@@ -93,9 +100,9 @@ class DeadlinePanel extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         next != null
-                            ? dueLabel(next.todo.dateTime, now)
+                            ? dueLabel(next.todo.dateTime, widget.now)
                             : hasLate
-                            ? '点下方「已逾期」查看'
+                            ? '展开统计可筛选逾期任务'
                             : '添加任务后开始计时',
                         style: const TextStyle(
                           color: PanelStyle.muted,
@@ -142,75 +149,120 @@ class DeadlinePanel extends StatelessWidget {
   }
 
   Widget _distribution() {
-    final counts = overview.buckets;
+    final counts = widget.overview.buckets;
+    final selected = widget.selected;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
       child: Column(
         children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Divider(height: 1, color: PanelStyle.border),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '未来 24 小时 · ${widget.overview.events.length} 项',
+                    style: const TextStyle(
+                      color: PanelStyle.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Semantics(
+                  expanded: _expanded,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: PanelStyle.muted,
+                      minimumSize: const Size(60, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    iconAlignment: IconAlignment.end,
+                    icon: Icon(
+                      _expanded ? Icons.expand_less : Icons.expand_more,
+                      size: 18,
+                    ),
+                    label: Text(
+                      _expanded ? '收起统计' : '展开统计',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: DeadlineTimeline(
-              now: now,
-              tasks: counts[Horizon.day]!,
-              onEdit: onEdit,
+              now: widget.now,
+              events: widget.overview.events,
+              onEdit: widget.onEdit,
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final h in Horizon.values)
-                Expanded(
-                  child: Semantics(
-                    selected: h == selected,
-                    button: true,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => onFilter(selected == h ? null : h),
-                      child: Ink(
-                        decoration: BoxDecoration(
-                          color:
-                              selected == h
-                                  ? h.color.withValues(alpha: .12)
-                                  : null,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 5,
-                          horizontal: 2,
-                        ),
-                        child: Column(
-                          children: [
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '${counts[h]!.length}',
-                                style: TextStyle(
-                                  color: h.color,
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: PanelStyle.digits,
+          const SizedBox(height: 6),
+          if (_expanded)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final h in Horizon.values)
+                  Expanded(
+                    child: Semantics(
+                      selected: h == selected,
+                      button: true,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => widget.onFilter(selected == h ? null : h),
+                        child: Ink(
+                          decoration: BoxDecoration(
+                            color:
+                                selected == h
+                                    ? h.color.withValues(alpha: .12)
+                                    : null,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 5,
+                            horizontal: 2,
+                          ),
+                          child: Column(
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${counts[h]!.length}',
+                                  style: TextStyle(
+                                    color: h.color,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: PanelStyle.digits,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              h.label,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color:
-                                    selected == h ? h.color : PanelStyle.muted,
-                                fontSize: 12,
+                              const SizedBox(height: 2),
+                              Text(
+                                h.label,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color:
+                                      selected == h
+                                          ? h.color
+                                          : PanelStyle.muted,
+                                  fontSize: 12,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     );
