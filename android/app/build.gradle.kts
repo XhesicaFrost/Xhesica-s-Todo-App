@@ -60,6 +60,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep preview data separate from installed production builds.
+            applicationIdSuffix = ".preview"
+        }
         release {
             // 🔑 条件化签名：有自定义签名就用自定义的，否则用debug签名
             if (isCI || hasLocalKeystore) {

@@ -1,382 +1,275 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import '../models/todo.dart';
+import '../models/deadline.dart';
 
 class EditTodoPage extends StatefulWidget {
-  final Todo todo;
-
-  const EditTodoPage({Key? key, required this.todo}) : super(key: key);
+  const EditTodoPage({super.key, this.todo});
+  final Todo? todo;
 
   @override
   State<EditTodoPage> createState() => _EditTodoPageState();
 }
 
 class _EditTodoPageState extends State<EditTodoPage> {
-  late TextEditingController titleController;
-  late TextEditingController descriptionController;
-  late DateTime selectedDateTime;
-  Color? selectedColor;
-  late Priority selectedPriority; // 新增优先级状态
+  final _form = GlobalKey<FormState>();
+  final _nameFocus = FocusNode();
+  late final _title = TextEditingController(text: widget.todo?.title);
+  late final _description = TextEditingController(
+    text: widget.todo?.description,
+  );
+  late Color? _color = widget.todo?.color;
+  late Priority _priority =
+      widget.todo?.priority ?? Priority.notImportantNotUrgent;
+  late DateTime _due;
+  Duration? _duration;
+  static const _presets = {
+    '30 分钟': Duration(minutes: 30),
+    '1 小时': Duration(hours: 1),
+    '1 天': Duration(days: 1),
+    '7 天': Duration(days: 7),
+  };
 
   @override
   void initState() {
     super.initState();
-    titleController = TextEditingController(text: widget.todo.title);
-    descriptionController = TextEditingController(text: widget.todo.description)
-      ..selection = TextSelection.fromPosition(const TextPosition(offset: 0));
-    selectedDateTime = widget.todo.dateTime;
-    selectedColor = widget.todo.color; // 可能为null
-    selectedPriority = widget.todo.priority; // 初始化优先级
+    final now = DateTime.now();
+    final tonight = DateTime(now.year, now.month, now.day, 23, 59);
+    _due =
+        widget.todo?.dateTime ??
+        (tonight.isAfter(now) ? tonight : tonight.add(const Duration(days: 1)));
   }
 
   @override
   void dispose() {
-    titleController.dispose();
-    descriptionController.dispose();
+    _nameFocus.dispose();
+    _title.dispose();
+    _description.dispose();
     super.dispose();
   }
 
-  void _showColorPicker() {
-    showDialog(
+  Future<void> _selectDate() async {
+    final date = await showDatePicker(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Select Color'),
-          content: SingleChildScrollView(
-            child: ColorPicker(
-              pickerColor: selectedColor ?? Colors.blue,
-              onColorChanged: (Color color) {
-                setState(() {
-                  selectedColor = color;
-                });
-              },
-              labelTypes: const [],
-              pickerAreaBorderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  selectedColor = null; // 设置为无色
-                });
-                Navigator.of(context).pop();
-              },
-              child: const Text('No Color'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
+      initialDate: _due,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100, 12, 31),
     );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_due),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _duration = null;
+      _due = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    });
   }
 
-  // 新增优先级选择器
-  void _showPriorityPicker() {
-    showDialog(
+  Future<void> _selectColor() async {
+    Color? draft = _color ?? Theme.of(context).colorScheme.primary;
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('选择优先级'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children:
-                Priority.values.map((priority) {
-                  return ListTile(
-                    leading: Icon(priority.icon, color: priority.color),
-                    title: Text(priority.displayName),
-                    subtitle: Text(
-                      _getPriorityDescription(priority),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                    selected: selectedPriority == priority,
-                    selectedTileColor: priority.color.withOpacity(0.1),
-                    onTap: () {
-                      setState(() {
-                        selectedPriority = priority;
-                      });
-                      Navigator.of(context).pop();
-                    },
-                  );
-                }).toList(),
+      builder:
+          (context) => AlertDialog(
+            title: const Text('任务颜色'),
+            content: SingleChildScrollView(
+              child: ColorPicker(
+                pickerColor: draft!,
+                onColorChanged: (color) => draft = color,
+                labelTypes: const [],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  draft = null;
+                  Navigator.pop(context, true);
+                },
+                child: const Text('清除颜色'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('确定'),
+              ),
+            ],
           ),
-        );
-      },
     );
+    if (confirmed == true && mounted) setState(() => _color = draft);
   }
 
-  // 获取优先级描述
-  String _getPriorityDescription(Priority priority) {
-    switch (priority) {
-      case Priority.importantUrgent:
-        return '立即处理，优先完成';
-      case Priority.importantNotUrgent:
-        return '计划安排，重要任务';
-      case Priority.notImportantUrgent:
-        return '尽快处理，委托他人';
-      case Priority.notImportantNotUrgent:
-        return '有时间再做，可以延后';
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: const Text('移入回收站？'),
+            content: const Text('删除的任务会保留 7 天。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('移入回收站'),
+              ),
+            ],
+          ),
+    );
+    if (mounted && confirmed == true) Navigator.pop(context, 'delete');
+  }
+
+  void _save() {
+    if (!_form.currentState!.validate()) {
+      _nameFocus.requestFocus();
+      return;
     }
+    final now = DateTime.now();
+    Navigator.pop(
+      context,
+      Todo(
+        title: _title.text.trim(),
+        description: _description.text.trim(),
+        color: _color,
+        priority: _priority,
+        createdAt: widget.todo?.createdAt ?? now,
+        dateTime: _duration == null ? _due : now.add(_duration!),
+        isDone: widget.todo?.isDone ?? false,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final adding = widget.todo == null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit Todo')),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: titleController,
-              decoration: const InputDecoration(labelText: 'Title'),
+      appBar: AppBar(
+        title: Text(adding ? '新建任务' : '编辑任务'),
+        actions: [
+          if (!adding)
+            IconButton(
+              onPressed: _delete,
+              tooltip: '删除任务',
+              icon: const Icon(Icons.delete_outline),
             ),
-            const SizedBox(height: 20),
-
-            // 时间和颜色并排显示
-            Row(
-              children: [
-                // 时间选择区域
-                Expanded(
-                  flex: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Date & Time: ${selectedDateTime.year}-${selectedDateTime.month.toString().padLeft(2, '0')}-${selectedDateTime.day.toString().padLeft(2, '0')} ${selectedDateTime.hour.toString().padLeft(2, '0')}:${selectedDateTime.minute.toString().padLeft(2, '0')}',
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                      const SizedBox(height: 10),
-                      ElevatedButton(
-                        onPressed: () async {
-                          final date = await showDatePicker(
-                            context: context,
-                            initialDate: selectedDateTime,
-                            firstDate: DateTime(2000),
-                            lastDate: DateTime(2100),
-                          );
-                          if (date != null) {
-                            final time = await showTimePicker(
-                              context: context,
-                              initialTime: TimeOfDay.fromDateTime(
-                                selectedDateTime,
-                              ),
-                            );
-                            if (time != null) {
-                              setState(() {
-                                selectedDateTime = DateTime(
-                                  date.year,
-                                  date.month,
-                                  date.day,
-                                  time.hour,
-                                  time.minute,
-                                );
-                              });
-                            }
-                          }
-                        },
-                        child: const Text('Select Date & Time'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 20),
-
-                // 颜色选择区域
-                Expanded(
-                  flex: 1,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Color:', style: TextStyle(fontSize: 16)),
-                      const SizedBox(height: 10),
-                      GestureDetector(
-                        onTap: _showColorPicker,
-                        child: Container(
-                          width: 60,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: selectedColor ?? Colors.grey.shade200,
-                            border: Border.all(color: Colors.grey.shade400),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child:
-                              selectedColor == null
-                                  ? const Center(
-                                    child: Text(
-                                      'No Color',
-                                      style: TextStyle(fontSize: 10),
-                                    ),
-                                  )
+        ],
+      ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Form(
+              key: _form,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      autofocus: adding,
+                      focusNode: _nameFocus,
+                      controller: _title,
+                      decoration: const InputDecoration(labelText: '任务名称'),
+                      validator:
+                          (value) =>
+                              value == null || value.trim().isEmpty
+                                  ? '请输入任务名称'
                                   : null,
-                        ),
+                    ),
+                    const SizedBox(height: 22),
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      const SizedBox(height: 5),
-                      const Text(
-                        'Tap to select',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                      tileColor: Colors.white,
+                      leading: const Icon(Icons.schedule_rounded),
+                      title: const Text('截止时间'),
+                      subtitle: Text(
+                        _duration == null
+                            ? dueLabel(_due, DateTime.now())
+                            : '保存后 ${_presets.entries.firstWhere((e) => e.value == _duration).key} 截止',
                       ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 20),
-
-            // 新增优先级选择区域
-            Row(
-              children: [
-                const Text('Priority:', style: TextStyle(fontSize: 16)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: _showPriorityPicker,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: selectedPriority.color.withOpacity(0.1),
-                        border: Border.all(color: selectedPriority.color),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            selectedPriority.icon,
-                            color: selectedPriority.color,
-                            size: 20,
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _selectDate,
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final entry in _presets.entries)
+                          ChoiceChip(
+                            label: Text(entry.key),
+                            showCheckmark: false,
+                            selected: _duration == entry.value,
+                            onSelected:
+                                (_) => setState(() {
+                                  _duration = entry.value;
+                                  _due = DateTime.now().add(entry.value);
+                                }),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  selectedPriority.displayName,
-                                  style: TextStyle(
-                                    color: selectedPriority.color,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                Text(
-                                  _getPriorityDescription(selectedPriority),
-                                  style: TextStyle(
-                                    color: selectedPriority.color.withOpacity(
-                                      0.7,
-                                    ),
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                            ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    DropdownButtonFormField<Priority>(
+                      initialValue: _priority,
+                      decoration: const InputDecoration(labelText: '优先级'),
+                      items: [
+                        for (final priority in Priority.values)
+                          DropdownMenuItem(
+                            value: priority,
+                            child: Text(priority.displayName),
                           ),
-                          Icon(
-                            Icons.arrow_drop_down,
-                            color: selectedPriority.color,
-                          ),
-                        ],
+                      ],
+                      onChanged: (value) => setState(() => _priority = value!),
+                    ),
+                    const SizedBox(height: 16),
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      tileColor: Colors.white,
+                      leading: Icon(Icons.palette_outlined, color: _color),
+                      title: const Text('任务颜色'),
+                      trailing:
+                          _color == null
+                              ? const Text('未设置')
+                              : CircleAvatar(
+                                radius: 11,
+                                backgroundColor: _color,
+                              ),
+                      onTap: _selectColor,
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _description,
+                      minLines: 3,
+                      maxLines: null,
+                      decoration: const InputDecoration(
+                        labelText: '备注（选填）',
+                        alignLabelWithHint: true,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
+                      onPressed: _save,
+                      child: Text(adding ? '创建任务' : '保存修改'),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-
-            const SizedBox(height: 20),
-
-            Expanded(
-              child: TextField(
-                controller: descriptionController,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  alignLabelWithHint: true,
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.fromLTRB(12, 12, 12, 12),
-                ),
-                textAlignVertical: TextAlignVertical.top,
-                maxLines: null,
-                expands: true,
               ),
             ),
-            const SizedBox(height: 20),
-
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      if (titleController.text == "") return;
-                      setState(() {
-                        widget.todo.title = titleController.text;
-                        widget.todo.description = descriptionController.text;
-                        widget.todo.dateTime = selectedDateTime;
-                        widget.todo.color = selectedColor; // 可能为null
-                        widget.todo.priority = selectedPriority; // 更新优先级
-                      });
-                      Navigator.pop(context, widget.todo);
-                    },
-                    child: const Text('Save'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () async {
-                      final bool? shouldDelete = await showDialog<bool>(
-                        context: context,
-                        builder: (BuildContext context) {
-                          return AlertDialog(
-                            title: const Text('Delete Todo'),
-                            content: const Text(
-                              'Are you sure you want to delete this todo?',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed:
-                                    () => Navigator.of(context).pop(false),
-                                child: const Text('Cancel'),
-                              ),
-                              TextButton(
-                                onPressed:
-                                    () => Navigator.of(context).pop(true),
-                                child: const Text(
-                                  'Delete',
-                                  style: TextStyle(color: Colors.red),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      );
-
-                      if (shouldDelete == true) {
-                        Navigator.pop(context, 'delete');
-                      }
-                    },
-                    child: const Text('Delete'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );

@@ -1,55 +1,22 @@
-# 项目结构说明
+# 项目结构
 
-经过重构后，Todo应用的代码结构变得更加清晰和模块化：
+`lib/main.dart` 配置应用主题、中文本地化和首页。
 
-## 目录结构
+| 模块 | 职责 |
+| --- | --- |
+| `models/todo.dart` | 任务字段、优先级、回收期限和 JSON 序列化 |
+| `models/deadline.dart` | 基于指定时刻计算剩余时间、逾期状态、百分比和显示文本 |
+| `widgets/live_clock.dart` | 每个列表共用一个时钟，页面隐藏或应用进入后台时暂停，恢复后按当前时间刷新 |
+| `widgets/task_card.dart` | 首页和搜索结果共用的任务卡片 |
+| `pages/home_page.dart` | 管理任务集合、排序、完成状态和页面间的数据更新 |
+| `pages/edit_todo_page.dart` | 新建和编辑共用表单，处理截止时间、快捷时长、颜色、优先级和备注 |
+| `pages/search_page.dart` | 在首页的任务集合中搜索和筛选，编辑及完成操作回传首页 |
+| `pages/trash_page.dart` | 恢复和永久删除任务 |
+| `services/storage_helper.dart` | 串行写入本地文件，迁移旧数据并清理过期回收项 |
+| `services/hitokoto_service.dart` | 打开每日一言时获取句子 |
 
-```
-lib/
-├── main.dart              # 应用入口点，包含main函数和MyApp根组件
-├── models/                # 数据模型层
-│   └── todo.dart          # Todo数据模型
-├── pages/                 # 页面层
-│   ├── home_page.dart     # 主页面（待办事项列表）
-│   ├── add_todo_page.dart # 添加待办事项页面
-│   └── edit_todo_page.dart# 编辑待办事项页面
-└── services/              # 服务层
-    ├── storage_helper.dart# 本地存储服务
-    └── hitokoto_service.dart# 一言API服务
-```
+## 本地数据
 
-## 模块职责
+应用在文档目录下存储 `todo_list.json`。每条任务的 `createdAt` 和 `dateTime` 分别表示创建时间和截止时间。剩余时间条取两者之间尚未用完的时间比例，范围为 0 到 1。完成状态由 `isDone` 独立保存。
 
-### 1. main.dart
-- 包含应用的入口点`main()`函数
-- 定义`MyApp`根组件，设置应用主题和首页
-
-### 2. models/todo.dart
-- 定义`Todo`数据模型
-- 包含数据序列化和反序列化方法（toJson/fromJson）
-
-### 3. pages/
-- **home_page.dart**: 主页面，显示待办事项列表，处理查看、删除等操作
-- **add_todo_page.dart**: 添加新待办事项的页面
-- **edit_todo_page.dart**: 编辑现有待办事项的页面
-
-### 4. services/
-- **storage_helper.dart**: 负责待办事项的本地存储（保存/加载JSON文件）
-- **hitokoto_service.dart**: 负责从一言API获取随机句子
-
-## 重构的优势
-
-1. **代码分离**: 每个文件都有明确的职责，便于维护
-2. **可重用性**: 服务类可以在不同页面间重复使用
-3. **可测试性**: 独立的模块更容易进行单元测试
-4. **可扩展性**: 添加新功能时可以在相应的目录中添加新文件
-5. **团队协作**: 不同开发者可以同时工作在不同的模块上
-
-## 使用方式
-
-重构后的代码保持了原有的所有功能：
-- 添加、编辑、删除待办事项
-- 本地数据持久化
-- 应用标题栏显示一言句子
-
-所有原有功能都已完整保留，只是代码组织更加合理。
+旧数据缺少 `createdAt` 时，第一次加载会补齐并写回，后续启动沿用这个时间。保存时先写入同目录的临时文件，再替换原文件。读取失败时提供重试入口，避免把原数据当作空列表保存。

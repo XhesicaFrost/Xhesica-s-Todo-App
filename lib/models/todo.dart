@@ -65,6 +65,7 @@ class Todo {
   String title;
   String description;
   DateTime dateTime;
+  final DateTime createdAt;
   bool isDone;
   Color? color;
   Priority priority; // 新增优先级字段
@@ -74,11 +75,12 @@ class Todo {
     required this.title,
     required this.description,
     required this.dateTime,
+    DateTime? createdAt,
     this.isDone = false,
     this.color,
     this.priority = Priority.notImportantNotUrgent, // 默认为最低优先级
     this.deletedAt,
-  });
+  }) : createdAt = createdAt ?? DateTime.now();
 
   static const int trashRetentionDays = 7;
 
@@ -102,6 +104,7 @@ class Todo {
     DateTime? deletedAt,
   }) {
     return Todo(
+      createdAt: createdAt,
       title: title ?? this.title,
       description: description ?? this.description,
       dateTime: dateTime ?? this.dateTime,
@@ -115,11 +118,12 @@ class Todo {
   // 转换为 JSON
   Map<String, dynamic> toJson() {
     return {
+      'createdAt': createdAt.toIso8601String(),
       'title': title,
       'description': description,
       'dateTime': dateTime.toIso8601String(),
       'isDone': isDone,
-      'color': color?.value, // 保存颜色值，可为null
+      'color': color?.toARGB32(), // 保存颜色值，可为null
       'priority': priority.index, // 保存枚举索引
       'deletedAt': deletedAt?.toIso8601String(),
     };
@@ -128,6 +132,7 @@ class Todo {
   // 从 JSON 创建实例
   factory Todo.fromJson(Map<String, dynamic> json) {
     return Todo(
+      createdAt: DateTime.tryParse(json['createdAt'] ?? ''),
       title: json['title'] ?? '',
       description: json['description'] ?? '',
       dateTime: DateTime.parse(json['dateTime']),

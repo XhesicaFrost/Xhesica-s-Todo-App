@@ -4,48 +4,45 @@ import 'package:path_provider/path_provider.dart';
 import '../models/todo.dart';
 
 class StorageHelper {
-  // 获取本地文件路径
   static Future<File> _getLocalFile() async {
     final directory = await getApplicationDocumentsDirectory();
-    print('Local file path: ${directory.path}'); // 打印路径
     return File('${directory.path}/todo_list.json');
   }
 
-  static Future<void> saveTodoList(List<Todo> todos) async {
-    todos.removeWhere((todo) => todo.isExpiredInTrash);
+  // Serialize quick successive changes and never truncate the existing file
+  // until the entire new snapshot has been written.
+  static Future<void> _pending = Future.value();
 
-    final file = await _getLocalFile();
-    final jsonData = jsonEncode(todos.map((todo) => todo.toJson()).toList());
-    await file.writeAsString(jsonData);
+  static Future<void> saveTodoList(List<Todo> todos) {
+    final data = jsonEncode(
+      todos.where((todo) => !todo.isExpiredInTrash).toList(),
+    );
+    final write = _pending.then((_) async {
+      final file = await _getLocalFile();
+      final temp = File('${file.path}.tmp');
+      await temp.writeAsString(data, flush: true);
+      await temp.rename(file.path);
+    });
+    _pending = write.catchError((Object _) {});
+    return write;
   }
 
-  // 从本地文件加载 todoList
   static Future<List<Todo>> loadTodoList() async {
-    try {
-      final file = await _getLocalFile();
-      if (await file.exists()) {
-        final jsonData = await file.readAsString();
-        if (jsonData.trim().isEmpty) {
-          return [];
-        }
-        final List<dynamic> data = jsonDecode(jsonData);
-        final todos = data.map((item) => Todo.fromJson(item)).toList();
-
-        final originalLength = todos.length;
-        todos.removeWhere((todo) => todo.isExpiredInTrash);
-
-        if (todos.length != originalLength) {
-          final jsonToPersist = jsonEncode(
-            todos.map((todo) => todo.toJson()).toList(),
-          );
-          await file.writeAsString(jsonToPersist);
-        }
-
-        return todos;
-      }
-    } catch (e) {
-      print('Error loading todo list: $e');
+    await _pending;
+    final file = await _getLocalFile();
+    if (!await file.exists()) return [];
+    final jsonData = await file.readAsString();
+    if (jsonData.trim().isEmpty) return [];
+    final data = jsonDecode(jsonData) as List;
+    final todos =
+        data.map((item) => Todo.fromJson(item)).toList()
+          ..removeWhere((todo) => todo.isExpiredInTrash);
+    // Older versions did not record creation dates. Persist the first-open
+    // baseline once so reopening the app cannot refill a task's bar.
+    if (todos.length != data.length ||
+        data.any((item) => item['createdAt'] == null)) {
+      await saveTodoList(todos);
     }
-    return [];
+    return todos;
   }
 }

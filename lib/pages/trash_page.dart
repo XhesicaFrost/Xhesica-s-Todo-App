@@ -19,7 +19,6 @@ class TrashPage extends StatefulWidget {
 
 class _TrashPageState extends State<TrashPage> {
   late List<Todo> _trashItems;
-  bool _changed = false;
 
   @override
   void initState() {
@@ -33,29 +32,19 @@ class _TrashPageState extends State<TrashPage> {
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: () async {
-        Navigator.pop(context, _changed);
-        return false;
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('回收站'),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => Navigator.pop(context, _changed),
-          ),
-          actions: [
-            if (_trashItems.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.delete_sweep),
-                tooltip: '清空回收站',
-                onPressed: _confirmEmptyTrash,
-              ),
-          ],
-        ),
-        body: _trashItems.isEmpty ? _buildEmptyState() : _buildTrashList(),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('回收站'),
+        actions: [
+          if (_trashItems.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.delete_sweep),
+              tooltip: '清空回收站',
+              onPressed: _confirmEmptyTrash,
+            ),
+        ],
       ),
+      body: _trashItems.isEmpty ? _buildEmptyState() : _buildTrashList(),
     );
   }
 
@@ -144,9 +133,9 @@ class _TrashPageState extends State<TrashPage> {
 
   Future<void> _handleRestore(Todo todo) async {
     await widget.onRestore(todo);
+    if (!mounted) return;
     setState(() {
       _trashItems.remove(todo);
-      _changed = true;
     });
     ScaffoldMessenger.of(
       context,
@@ -175,9 +164,9 @@ class _TrashPageState extends State<TrashPage> {
 
     if (shouldDelete == true) {
       await widget.onDeleteForever(todo);
+      if (!mounted) return;
       setState(() {
         _trashItems.remove(todo);
-        _changed = true;
       });
       ScaffoldMessenger.of(
         context,
@@ -209,10 +198,11 @@ class _TrashPageState extends State<TrashPage> {
       final items = List<Todo>.from(_trashItems);
       for (final todo in items) {
         await widget.onDeleteForever(todo);
+        if (!mounted) return;
       }
+      if (!mounted) return;
       setState(() {
         _trashItems.clear();
-        _changed = true;
       });
       ScaffoldMessenger.of(
         context,

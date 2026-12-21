@@ -2,14 +2,21 @@ import 'package:flutter/material.dart';
 import '../models/todo.dart';
 import '../services/storage_helper.dart';
 import '../services/hitokoto_service.dart';
-import 'add_todo_page.dart';
+import '../widgets/live_clock.dart';
+import '../widgets/task_card.dart';
 import 'edit_todo_page.dart';
 import 'search_page.dart';
 import 'trash_page.dart';
 
 class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
+  const MyHomePage({
+    super.key,
+    required this.title,
+    this.load = StorageHelper.loadTodoList,
+    this.save = StorageHelper.saveTodoList,
+  });
+  final Future<List<Todo>> Function() load;
+  final Future<void> Function(List<Todo>) save;
   final String title;
 
   @override
@@ -17,480 +24,420 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  List<Todo> _allTodos = [];
-  List<Todo> _activeTodos = [];
-  String hitokotoText = "Loading...";
+  List<Todo> _todos = [];
+  bool _loading = true;
+  bool _failed = false;
+  bool _showDone = false;
+  bool _byPriority = false;
 
   @override
   void initState() {
     super.initState();
-    _loadTodoList();
-    _fetchHitokoto();
+    _load();
   }
 
-  Future<void> _loadTodoList() async {
-    final loadedTodos = await StorageHelper.loadTodoList();
-    setState(() {
-      _allTodos = loadedTodos;
-      _refreshActiveTodos();
-    });
-  }
-
-  void _refreshActiveTodos() {
-    _activeTodos = _sortTodos(
-      _allTodos.where((todo) => !todo.isDeleted).toList(),
-    );
-  }
-
-  Future<void> _openTrash() async {
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder:
-            (context) => TrashPage(
-              trashedTodos: _allTodos.where((todo) => todo.isDeleted).toList(),
-              onRestore: _restoreTodo,
-              onDeleteForever: _deleteTodoPermanently,
-            ),
-      ),
-    );
-
-    if (changed == true) {
+  Future<void> _load() async {
+    try {
+      final todos = await widget.load();
+      if (!mounted) return;
       setState(() {
-        _refreshActiveTodos();
+        _todos = todos;
+        _loading = _failed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
       });
     }
   }
 
-  Future<void> _moveToTrash(Todo todo) async {
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() {
-      todo.deletedAt = DateTime.now();
-      _refreshActiveTodos();
-    });
-    await StorageHelper.saveTodoList(_allTodos);
+  Future<void> _change(VoidCallback update) async {
+    setState(update);
+    try {
+      await widget.save(_todos);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('保存失败，修改暂时只保留在当前页面'),
+          action: SnackBarAction(label: '重试', onPressed: () => _change(() {})),
+        ),
+      );
+    }
+  }
 
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+  Future<void> _edit([Todo? todo]) async {
+    final result = await Navigator.push<Object>(
+      context,
+      MaterialPageRoute(builder: (_) => EditTodoPage(todo: todo)),
+    );
+    if (!mounted) return;
+    if (result == 'delete' && todo != null) {
+      await _trash(todo);
+    } else if (result is Todo) {
+      await _change(() {
+        if (todo == null) {
+          _todos.add(result);
+          _showDone = false;
+        } else {
+          _todos[_todos.indexOf(todo)] = result;
+        }
+      });
+    }
+  }
+
+  Future<void> _trash(Todo todo) async {
+    await _change(() => todo.deletedAt = DateTime.now());
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('已移入回收站'),
-        action: SnackBarAction(
-          label: '撤销',
-          onPressed: () {
-            setState(() {
-              todo.deletedAt = null;
-              _refreshActiveTodos();
-            });
-            StorageHelper.saveTodoList(_allTodos);
-          },
-        ),
+        action: SnackBarAction(label: '撤销', onPressed: () => _restore(todo)),
       ),
     );
   }
 
-  Future<void> _restoreTodo(Todo todo) async {
-    setState(() {
-      todo.deletedAt = null;
-      _refreshActiveTodos();
-    });
-    await StorageHelper.saveTodoList(_allTodos);
+  Future<void> _toggle(Todo todo) => _change(() => todo.isDone = !todo.isDone);
+  Future<void> _restore(Todo todo) => _change(() => todo.deletedAt = null);
+
+  void _openTrash() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder:
+            (_) => TrashPage(
+              trashedTodos:
+                  _todos
+                      .where((t) => t.isDeleted && !t.isExpiredInTrash)
+                      .toList(),
+              onRestore: _restore,
+              onDeleteForever: (todo) => _change(() => _todos.remove(todo)),
+            ),
+      ),
+    );
   }
 
-  Future<void> _deleteTodoPermanently(Todo todo) async {
-    setState(() {
-      _allTodos.remove(todo);
-      _refreshActiveTodos();
-    });
-    await StorageHelper.saveTodoList(_allTodos);
+  void _search() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder:
+            (_) => SearchPage(todos: _todos, onEdit: _edit, onToggle: _toggle),
+      ),
+    );
   }
 
-  List<Todo> _sortTodos(List<Todo> todoList) {
-    final now = DateTime.now();
-    todoList.sort((a, b) {
-      bool aIsOverdue = a.dateTime.isBefore(now) && !a.isDone;
-      bool bIsOverdue = b.dateTime.isBefore(now) && !b.isDone;
-
-      if (aIsOverdue && !bIsOverdue) return -1;
-      if (!aIsOverdue && bIsOverdue) return 1;
-
-      if (aIsOverdue == bIsOverdue) {
-        int priorityComparison = a.priority.index.compareTo(b.priority.index);
-        if (priorityComparison != 0) return priorityComparison;
-      }
-
-      return a.dateTime.compareTo(b.dateTime);
-    });
-    return todoList;
-  }
-
-  bool _isOverdue(Todo todo) {
-    return todo.dateTime.isBefore(DateTime.now()) && !todo.isDone;
-  }
-
-  Future<void> _fetchHitokoto() async {
-    final text = await HitokotoService.fetchHitokoto();
-    setState(() {
-      hitokotoText = text;
-    });
+  void _quote() {
+    var quote = HitokotoService.fetchHitokoto();
+    showDialog<void>(
+      context: context,
+      builder:
+          (context) => StatefulBuilder(
+            builder:
+                (context, refresh) => AlertDialog(
+                  title: const Text('每日一言'),
+                  content: FutureBuilder<String>(
+                    future: quote,
+                    builder: (_, snapshot) => Text(snapshot.data ?? '正在加载…'),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed:
+                          () => refresh(
+                            () => quote = HitokotoService.fetchHitokoto(),
+                          ),
+                      child: const Text('换一句'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('关闭'),
+                    ),
+                  ],
+                ),
+          ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_loading || _failed) {
+      return Scaffold(
+        body: Center(
+          child:
+              _loading
+                  ? const CircularProgressIndicator()
+                  : TextButton(
+                    onPressed: _load,
+                    child: const Text('读取任务失败，点击重试'),
+                  ),
+        ),
+      );
+    }
+    final active = _todos.where((t) => !t.isDeleted && !t.isDone).toList();
+    final done = _todos.where((t) => !t.isDeleted && t.isDone).toList();
+    final sorted = _showDone ? done : active;
+    sorted.sort((a, b) {
+      final priority = a.priority.index.compareTo(b.priority.index);
+      if (_byPriority && priority != 0) return priority;
+      return a.dateTime.compareTo(b.dateTime);
+    });
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        toolbarHeight: 80, // 根据需要调整高度
-        title: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(widget.title, style: const TextStyle(fontSize: 18)),
-                  Text(
-                    hitokotoText,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontStyle: FontStyle.italic,
-                    ),
-                    softWrap: true,
-                    overflow: TextOverflow.visible,
-                  ),
-                ],
-              ),
-            ),
-            // 刷新一言按钮
-            IconButton(
-              onPressed: _fetchHitokoto, // 点击时重新获取一言
-              icon: const Icon(Icons.refresh),
-              iconSize: 20,
-              tooltip: '刷新一言', // 长按显示提示
-              padding: const EdgeInsets.all(4),
-            ),
-          ],
-        ),
-      ),
       body: SafeArea(
-        child: Column(
-          children: [
-            // 搜索栏区域 - 新增
-            Container(
-              padding: const EdgeInsets.all(16.0),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    offset: const Offset(0, 2),
-                    blurRadius: 4,
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const SearchPage(),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(25),
-                          border: Border.all(color: Colors.grey.shade300),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.search,
-                              color: Colors.grey.shade600,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                '搜索您的 Todo...',
-                                style: TextStyle(
-                                  color: Colors.grey.shade600,
-                                  fontSize: 16,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              Icons.filter_list,
-                              color: Colors.grey.shade600,
-                              size: 20,
-                            ),
-                          ],
-                        ),
-                      ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: LiveClock(
+              builder: (now) {
+                final items =
+                    _byPriority && !_showDone
+                        ? [
+                          ...sorted.where((t) => !t.dateTime.isAfter(now)),
+                          ...sorted.where((t) => t.dateTime.isAfter(now)),
+                        ]
+                        : sorted;
+                return CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: _header(now, active.length, done.length),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  OutlinedButton.icon(
-                    onPressed: _openTrash,
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('回收站'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(25),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Todo 列表
-            Expanded(
-              child:
-                  _activeTodos.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.builder(
-                        itemCount: _activeTodos.length,
-                        itemBuilder: (context, index) {
-                          final todo = _activeTodos[index];
-                          final isOverdue = _isOverdue(todo);
-
-                          return Container(
-                            margin: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color:
-                                  isOverdue
-                                      ? Colors.red.withOpacity(0.1)
-                                      : todo.color != null
-                                      ? todo.color!.withOpacity(0.1)
-                                      : Colors.grey.withOpacity(0.05),
-                              border: Border(
-                                left: BorderSide(
-                                  color:
-                                      isOverdue
-                                          ? Colors.red
-                                          : todo.color ??
-                                              Theme.of(
-                                                context,
-                                              ).colorScheme.primary,
-                                  width: 4,
+                    if (items.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _empty(done.isNotEmpty),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                        sliver: SliverList.builder(
+                          itemCount: items.length,
+                          itemBuilder: (context, index) {
+                            final todo = items[index];
+                            return Padding(
+                              key: ObjectKey(todo),
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Dismissible(
+                                key: ObjectKey(todo),
+                                direction: DismissDirection.endToStart,
+                                background: Container(
+                                  decoration: BoxDecoration(
+                                    color:
+                                        Theme.of(
+                                          context,
+                                        ).colorScheme.errorContainer,
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  alignment: Alignment.centerRight,
+                                  padding: const EdgeInsets.all(20),
+                                  child: const Icon(Icons.delete_outline),
+                                ),
+                                onDismissed: (_) => _trash(todo),
+                                child: TaskCard(
+                                  todo: todo,
+                                  now: now,
+                                  featured: index == 0 && !_showDone,
+                                  onEdit: () => _edit(todo),
+                                  onToggle: () => _toggle(todo),
                                 ),
                               ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: ListTile(
-                              leading:
-                                  isOverdue
-                                      ? const Icon(
-                                        Icons.warning,
-                                        color: Colors.red,
-                                        size: 20,
-                                      )
-                                      : Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 12,
-                                            height: 12,
-                                            decoration: BoxDecoration(
-                                              color:
-                                                  todo.color ??
-                                                  Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Icon(
-                                            todo.priority.icon,
-                                            color: todo.priority.color,
-                                            size: 16,
-                                          ),
-                                        ],
-                                      ),
-                              title: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          todo.title,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color:
-                                                isOverdue
-                                                    ? Colors.red.shade700
-                                                    : todo.color != null
-                                                    ? todo.color!.withOpacity(
-                                                      0.9,
-                                                    )
-                                                    : null,
-                                          ),
-                                        ),
-                                      ),
-                                      // 优先级标签
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: todo.priority.color
-                                              .withOpacity(0.2),
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          todo.priority.shortName,
-                                          style: TextStyle(
-                                            color: todo.priority.color,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      if (isOverdue)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.red,
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                          ),
-                                          child: const Text(
-                                            '超时',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  Text(
-                                    '${todo.dateTime.year}-${todo.dateTime.month.toString().padLeft(2, '0')}-${todo.dateTime.day.toString().padLeft(2, '0')} ${todo.dateTime.hour.toString().padLeft(2, '0')}:${todo.dateTime.minute.toString().padLeft(2, '0')}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color:
-                                          isOverdue
-                                              ? Colors.red.shade600
-                                              : todo.color != null
-                                              ? todo.color!.withOpacity(0.7)
-                                              : Colors.grey,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              subtitle: Text(
-                                todo.description
-                                    .replaceAll(RegExp(r'\s+'), ' ')
-                                    .trim(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color:
-                                      isOverdue
-                                          ? Colors.red.shade600
-                                          : todo.color != null
-                                          ? todo.color!.withOpacity(0.6)
-                                          : null,
-                                ),
-                              ),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.delete),
-                                onPressed: () async {
-                                  await _moveToTrash(todo);
-                                },
-                              ),
-                              onTap: () async {
-                                final result = await Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder:
-                                        (context) => EditTodoPage(todo: todo),
-                                  ),
-                                );
-
-                                if (result != null) {
-                                  if (result == 'delete') {
-                                    await _moveToTrash(todo);
-                                  } else {
-                                    setState(() {
-                                      _activeTodos[index] = result;
-                                      _refreshActiveTodos();
-                                    });
-                                    await StorageHelper.saveTodoList(_allTodos);
-                                  }
-                                }
-                              },
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
+                  ],
+                );
+              },
             ),
-          ],
+          ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        child: const Icon(Icons.add),
-        onPressed: () async {
-          final newTodo = await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const AddTodoPage()),
-          );
-          if (newTodo != null) {
-            setState(() {
-              _allTodos.add(newTodo);
-              _refreshActiveTodos();
-            });
-            await StorageHelper.saveTodoList(_allTodos);
-          }
-        },
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                onPressed: () => _edit(),
+                icon: const Icon(Icons.add_rounded, size: 22),
+                label: const Text(
+                  '新任务',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  // 空状态显示
-  Widget _buildEmptyState() {
-    return Center(
+  Widget _header(DateTime now, int active, int done) {
+    final colors = Theme.of(context).colorScheme;
+    final date = '${now.month}月${now.day}日  星期${'一二三四五六日'[now.weekday - 1]}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 22, 12, 10),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.task_alt, size: 64, color: Colors.grey.shade400),
-          const SizedBox(height: 16),
-          Text(
-            '还没有 Todo 项目',
-            style: TextStyle(fontSize: 18, color: Colors.grey.shade600),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      date,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.title,
+                      style: const TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '搜索任务',
+                onPressed: _search,
+                icon: const Icon(Icons.search_rounded, size: 27),
+              ),
+              PopupMenuButton<String>(
+                tooltip: '更多',
+                icon: const Icon(Icons.more_horiz_rounded, size: 28),
+                onSelected:
+                    (value) => value == 'trash' ? _openTrash() : _quote(),
+                itemBuilder:
+                    (_) => const [
+                      PopupMenuItem(value: 'trash', child: Text('回收站')),
+                      PopupMenuItem(value: 'quote', child: Text('每日一言')),
+                    ],
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            '点击右下角的 + 按钮添加新任务',
-            style: TextStyle(color: Colors.grey.shade500),
+          const SizedBox(height: 12),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Wrap(
+                spacing: 18,
+                children: [_tab(false, '进行中 $active'), _tab(true, '已完成 $done')],
+              ),
+              PopupMenuButton<bool>(
+                tooltip: '排序方式',
+                initialValue: _byPriority,
+                onSelected: (value) => setState(() => _byPriority = value),
+                itemBuilder:
+                    (_) => const [
+                      PopupMenuItem(value: false, child: Text('截止时间')),
+                      PopupMenuItem(value: true, child: Text('优先级')),
+                    ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 13,
+                    horizontal: 8,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.sort_rounded,
+                        size: 18,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _byPriority ? '优先级' : '截止时间',
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+
+  Widget _tab(bool done, String text) {
+    final selected = _showDone == done;
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: () => setState(() => _showDone = done),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? colors.primary : Colors.transparent,
+                width: 3,
+              ),
+            ),
+          ),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: selected ? colors.primary : colors.onSurfaceVariant,
+              fontSize: 16,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _empty(bool hasDone) => Center(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _showDone
+                ? '还没有完成的任务'
+                : hasDone
+                ? '任务已全部完成'
+                : '还没有任务',
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _showDone ? '点任务右侧的圆圈即可完成' : '点「新任务」开始倒计时',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
