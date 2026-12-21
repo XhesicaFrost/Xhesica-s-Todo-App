@@ -11,6 +11,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: MyHomePage(
+          fetchQuote: () async => null,
           title: '任务面板',
           load: () async => todos,
           save: (_) async {},

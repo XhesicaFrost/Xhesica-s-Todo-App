@@ -17,7 +17,7 @@
 | `pages/search_page.dart` | 在首页的任务集合中搜索和筛选，编辑及完成操作回传首页 |
 | `pages/trash_page.dart` | 恢复和永久删除任务 |
 | `services/storage_helper.dart` | 串行写入本地文件，迁移旧数据并清理过期回收项 |
-| `services/hitokoto_service.dart` | 打开每日一言时获取句子 |
+| `services/hitokoto_service.dart` | 首页自动获取随机一言，支持手动刷新，失败时返回空值 |
 
 ## 本地数据
 

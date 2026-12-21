@@ -17,10 +17,12 @@ class MyHomePage extends StatefulWidget {
     super.key,
     required this.title,
     this.clock = DateTime.now,
+    this.fetchQuote = HitokotoService.fetchHitokoto,
     this.load = StorageHelper.loadTodoList,
     this.save = StorageHelper.saveTodoList,
   });
   final DateTime Function() clock;
+  final Future<String?> Function() fetchQuote;
   final Future<List<Todo>> Function() load;
   final Future<void> Function(List<Todo>) save;
   final String title;
@@ -30,6 +32,10 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
+  final _quote = ValueNotifier<({String? text, bool loading})>((
+    text: null,
+    loading: false,
+  ));
   Timer? _midnight;
   List<Todo> _todos = [];
   bool _loading = true;
@@ -49,10 +55,12 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
+    _refreshQuote();
   }
 
   @override
   void dispose() {
+    _quote.dispose();
     _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -189,25 +197,33 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _quote() {
-    var quote = HitokotoService.fetchHitokoto();
+  Future<void> _refreshQuote() async {
+    final previous = _quote.value;
+    if (previous.loading) return;
+    _quote.value = (text: previous.text, loading: true);
+    final text = await widget.fetchQuote();
+    if (!mounted) return;
+    _quote.value = (text: text ?? previous.text, loading: false);
+  }
+
+  void _showQuote() {
+    if (_quote.value.text == null) {
+      _refreshQuote();
+      return;
+    }
     showDialog<void>(
       context: context,
       builder:
-          (context) => StatefulBuilder(
+          (context) => ValueListenableBuilder(
+            valueListenable: _quote,
             builder:
-                (context, refresh) => AlertDialog(
+                (context, quote, _) => AlertDialog(
                   title: const Text('每日一言'),
-                  content: FutureBuilder<String>(
-                    future: quote,
-                    builder: (_, snapshot) => Text(snapshot.data ?? '正在加载…'),
-                  ),
+                  scrollable: true,
+                  content: SelectableText(quote.text!),
                   actions: [
                     TextButton(
-                      onPressed:
-                          () => refresh(
-                            () => quote = HitokotoService.fetchHitokoto(),
-                          ),
+                      onPressed: quote.loading ? null : _refreshQuote,
                       child: const Text('换一句'),
                     ),
                     TextButton(
@@ -406,43 +422,79 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     final date = '${now.month}月${now.day}日  周${'一二三四五六日'[now.weekday - 1]}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 10, 8, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Wrap(
-              spacing: 12,
-              crossAxisAlignment: WrapCrossAlignment.center,
+      child: ValueListenableBuilder(
+        valueListenable: _quote,
+        builder:
+            (context, quote, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  widget.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 24,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 12,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            widget.title,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 24,
+                            ),
+                          ),
+                          Text(
+                            date,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: PanelStyle.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '刷新一言',
+                      onPressed: quote.loading ? null : _refreshQuote,
+                      icon: const Icon(Icons.refresh_rounded, size: 22),
+                    ),
+                    IconButton(
+                      tooltip: '搜索任务',
+                      onPressed: _search,
+                      icon: const Icon(Icons.search_rounded, size: 25),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: '更多',
+                      icon: const Icon(Icons.more_horiz_rounded, size: 27),
+                      onSelected:
+                          (value) =>
+                              value == 'trash' ? _openTrash() : _showQuote(),
+                      itemBuilder:
+                          (_) => const [
+                            PopupMenuItem(value: 'trash', child: Text('回收站')),
+                            PopupMenuItem(value: 'quote', child: Text('每日一言')),
+                          ],
+                    ),
+                  ],
+                ),
+                if (quote.text != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10, bottom: 4),
+                    child: InkWell(
+                      onTap: _showQuote,
+                      child: Text(
+                        quote.text!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.45,
+                          color: PanelStyle.muted,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  date,
-                  style: const TextStyle(fontSize: 13, color: PanelStyle.muted),
-                ),
               ],
             ),
-          ),
-          IconButton(
-            tooltip: '搜索任务',
-            onPressed: _search,
-            icon: const Icon(Icons.search_rounded, size: 25),
-          ),
-          PopupMenuButton<String>(
-            tooltip: '更多',
-            icon: const Icon(Icons.more_horiz_rounded, size: 27),
-            onSelected: (value) => value == 'trash' ? _openTrash() : _quote(),
-            itemBuilder:
-                (_) => const [
-                  PopupMenuItem(value: 'trash', child: Text('回收站')),
-                  PopupMenuItem(value: 'quote', child: Text('每日一言')),
-                ],
-          ),
-        ],
       ),
     );
   }
