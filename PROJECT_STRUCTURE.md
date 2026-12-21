@@ -8,6 +8,7 @@
 | `models/deadline.dart` | 基于指定时刻计算剩余时间、逾期状态、百分比和显示文本，汇总各时间段的任务并选出最近的截止时间 |
 | `widgets/live_clock.dart` | 每个列表共用一个时钟，页面隐藏或应用进入后台时暂停，恢复后按当前时间刷新 |
 | `widgets/deadline_panel.dart` | 显示下一项截止任务、剩余时间仪表和可筛选的时间分布 |
+| `widgets/deadline_timeline.dart` | 绘制未来 24 小时时间轴，合并相邻标注并展开完整日程 |
 | `widgets/panel_style.dart` | 面板配色、各时间段的颜色及等宽数字样式 |
 | `widgets/task_card.dart` | 网格和列表共用的任务卡片及分段时间条 |
 | `pages/home_page.dart` | 管理任务集合、排序、完成状态和页面间的数据更新 |

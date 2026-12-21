@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/deadline.dart';
 import '../models/todo.dart';
 import 'panel_style.dart';
+import 'deadline_timeline.dart';
 
 class DeadlinePanel extends StatelessWidget {
   const DeadlinePanel({
@@ -110,7 +111,7 @@ class DeadlinePanel extends StatelessWidget {
         ),
       ),
     );
-    final stats = _distribution(context);
+    final stats = _distribution();
     return Material(
       color: PanelStyle.surface,
       shape: RoundedRectangleBorder(
@@ -140,34 +141,21 @@ class DeadlinePanel extends StatelessWidget {
     );
   }
 
-  Widget _distribution(BuildContext context) {
+  Widget _distribution() {
     final counts = overview.buckets;
-    final populated = Horizon.values.where((h) => counts[h]!.isNotEmpty);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
       child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: SizedBox(
-              height: 6,
-              child: Row(
-                children: [
-                  if (populated.isEmpty)
-                    Expanded(child: _segment(PanelStyle.track))
-                  else
-                    for (final h in populated) ...[
-                      if (h != populated.first) const SizedBox(width: 3),
-                      Expanded(
-                        flex: counts[h]!.length,
-                        child: _segment(h.color),
-                      ),
-                    ],
-                ],
-              ),
+            child: DeadlineTimeline(
+              now: now,
+              tasks: counts[Horizon.day]!,
+              onEdit: onEdit,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -227,14 +215,6 @@ class DeadlinePanel extends StatelessWidget {
       ),
     );
   }
-
-  Widget _segment(Color color) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(3),
-    ),
-    child: const SizedBox.expand(),
-  );
 }
 
 class _Gauge extends StatelessWidget {
