@@ -25,7 +25,12 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build_number: ${{ steps.version.outputs.build_number }}
+
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
@@ -48,14 +53,13 @@ jobs:
     - name: Install dependencies
       run: flutter pub get
 
+    - name: Run tests
+      run: flutter test --no-pub --reporter expanded
+
     - name: Decode and setup keystore
       run: |
         echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/todolist-key.jks
         echo "Keystore file created successfully"
-
-    # 暂时移除测试步骤，直到我们创建正确的测试
-    # - name: Run tests
-    #   run: flutter test --reporter compact
 
     - name: Update version if specified
       if: github.event_name == 'workflow_dispatch' && (github.event.inputs.version != '' || github.event.inputs.build_number != '')
@@ -87,14 +91,14 @@ jobs:
         STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-      run: flutter build apk --release --verbose
+      run: flutter build apk --release
 
     - name: Build App Bundle
       env:
         STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-      run: flutter build appbundle --release --verbose
+      run: flutter build appbundle --release
 
     - name: Create release directory
       run: |
@@ -116,50 +120,33 @@ jobs:
         path: release/todolist-v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.build_number }}.aab
         retention-days: 30
 
+  release:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Download signed packages
+      uses: actions/download-artifact@v4
+      with:
+        pattern: todolist-*
+        path: release
+        merge-multiple: true
+
     - name: Create Release
-      if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
       uses: softprops/action-gh-release@v2
       with:
-        tag_name: v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.build_number }}
-        name: TodoList v${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.build_number }})
+        target_commitish: ${{ github.sha }}
+        tag_name: v${{ needs.build.outputs.version }}-build${{ needs.build.outputs.build_number }}
+        name: TodoList v${{ needs.build.outputs.version }} (Build ${{ needs.build.outputs.build_number }})
         body: |
-          ## 📱 TodoList App Release
-          
-          **Version:** ${{ steps.version.outputs.version }}  
-          **Build:** ${{ steps.version.outputs.build_number }}  
-          **Flutter Version:** 3.35.3
-          **Dart SDK:** 3.7.2+
-          **Release Date:** ${{ github.event.head_commit.timestamp }}
-          
-          ### 📝 Release Notes
           ${{ github.event.inputs.release_notes || '新版本发布' }}
-          
-          ### 📦 Downloads
-          - **APK文件**: todolist-v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.build_number }}.apk
-          - **AAB文件**: todolist-v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.build_number }}.aab
-          
-          ### 🔧 Installation
-          1. 下载APK文件到Android设备
-          2. 在设备上启用"未知来源"应用安装
-          3. 点击APK文件进行安装
-          
-          ### ✨ Features in this version
-          - 📋 完整的待办事项管理
-          - 🎨 自定义颜色分类系统
-          - ⏰ 智能超时提醒功能
-          - 💾 本地数据持久化存储
-          - 🌸 每日一言励志功能
-          - 📱 Material Design 3界面
-          
-          ### 🛠️ Technical Details
-          - **Min SDK**: 21 (Android 5.0+)
-          - **Target SDK**: 34 (Android 14)
-          - **Architecture**: arm64-v8a, armeabi-v7a, x86_64
-          - **App Size**: ~10MB
+
+          下载 APK 可直接安装到 Android 设备。AAB 用于应用商店分发。
         files: |
-          release/todolist-v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.build_number }}.apk
-          release/todolist-v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.build_number }}.aab
+          release/todolist-v${{ needs.build.outputs.version }}-build${{ needs.build.outputs.build_number }}.apk
+          release/todolist-v${{ needs.build.outputs.version }}-build${{ needs.build.outputs.build_number }}.aab
+        fail_on_unmatched_files: true
         draft: false
         prerelease: false
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
