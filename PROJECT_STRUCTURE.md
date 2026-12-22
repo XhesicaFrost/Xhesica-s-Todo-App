@@ -14,7 +14,7 @@
 | `widgets/hourglass.dart` | 按上下仓沙子面积绘制剩余比例 |
 | `widgets/deadline_panel.dart` | 组合追踪表盘、时间轴和默认折叠的分段统计 |
 | `widgets/deadline_timeline.dart` | 绘制未来 24 小时时间轴，合并相邻标注并展开完整日程 |
-| `widgets/panel_style.dart` | 面板配色、各时间段的颜色及等宽数字样式 |
+| `widgets/panel_style.dart` | 面板配色、按实际剩余时长插值的倒计时颜色、临近截止时的卡片底色和数字样式 |
 | `widgets/task_card.dart` | 网格和列表共用的任务卡片及固定字位倒计时 |
 | `pages/home_page.dart` | 管理任务集合、排序和完成状态，在加载、恢复前台、跨日及任务变更时刷新重复任务 |
 | `pages/edit_todo_page.dart` | 新建和编辑共用表单，处理截止时间、快捷时长、重复规则、颜色、优先级和备注 |

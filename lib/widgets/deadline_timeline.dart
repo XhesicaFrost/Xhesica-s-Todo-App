@@ -45,7 +45,11 @@ class DeadlineTimeline extends StatelessWidget {
                           event.dateTime != task.dateTime
                               ? '下次 · ${dueLabel(event.dateTime, now)}'
                               : dueLabel(event.dateTime, now),
-                          style: TextStyle(color: Horizon.day.color),
+                          style: TextStyle(
+                            color: PanelStyle.deadlineColor(
+                              event.dateTime.difference(now),
+                            ),
+                          ),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.pop(context, task),
@@ -62,11 +66,13 @@ class DeadlineTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final positions = [
-      for (final task in events)
-        task.dateTime.difference(now).inMicroseconds /
-            Duration.microsecondsPerDay,
-    ];
+    final positions = <double>[];
+    final colors = <Color>[];
+    for (final event in events) {
+      final left = event.dateTime.difference(now);
+      positions.add(left.inMicroseconds / Duration.microsecondsPerDay);
+      colors.add(PanelStyle.deadlineColor(left));
+    }
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     return LayoutBuilder(
       builder: (context, box) {
@@ -117,6 +123,7 @@ class DeadlineTimeline extends StatelessWidget {
                             child: _label(
                               events[group.start],
                               group.end - group.start,
+                              colors[group.start],
                             ),
                           ),
                       ],
@@ -126,7 +133,12 @@ class DeadlineTimeline extends StatelessWidget {
                   width: double.infinity,
                   height: 38,
                   child: CustomPaint(
-                    painter: _TimelinePainter(positions, groups, centers),
+                    painter: _TimelinePainter(
+                      positions,
+                      groups,
+                      centers,
+                      colors,
+                    ),
                   ),
                 ),
                 Row(
@@ -164,7 +176,7 @@ class DeadlineTimeline extends StatelessWidget {
     );
   }
 
-  Widget _label(TimelineEvent event, int count) {
+  Widget _label(TimelineEvent event, int count, Color color) {
     final due = event.dateTime;
     final task = event.todo;
     final day = DateUtils.isSameDay(now, due) ? '' : '明天 ';
@@ -179,7 +191,7 @@ class DeadlineTimeline extends StatelessWidget {
             child: Text(
               '$day$time${count > 1 ? '  +${count - 1}' : ''}',
               style: TextStyle(
-                color: Horizon.day.color,
+                color: color,
                 fontSize: 13,
                 fontFamily: PanelStyle.hudFont,
                 fontFeatures: PanelStyle.digits,
@@ -236,7 +248,13 @@ class DeadlineTimeline extends StatelessWidget {
 }
 
 class _TimelinePainter extends CustomPainter {
-  const _TimelinePainter(this.positions, this.groups, this.centers);
+  const _TimelinePainter(
+    this.positions,
+    this.groups,
+    this.centers,
+    this.colors,
+  );
+  final List<Color> colors;
   final List<double> positions;
   final List<({int start, int end})> groups;
   final List<double> centers;
@@ -261,11 +279,9 @@ class _TimelinePainter extends CustomPainter {
       const Offset(0, y + 8),
       paint..strokeWidth = 2,
     );
-    final color = Horizon.day.color;
-    paint
-      ..strokeWidth = 1
-      ..color = color.withValues(alpha: .6);
+    paint.strokeWidth = 1;
     for (final (i, group) in groups.indexed) {
+      paint.color = colors[group.start].withValues(alpha: .6);
       final first = positions[group.start] * width;
       final last = positions[group.end - 1] * width;
       canvas.drawLine(Offset(centers[i], 2), Offset(first, y), paint);
@@ -273,9 +289,8 @@ class _TimelinePainter extends CustomPainter {
         canvas.drawLine(Offset(centers[i], 2), Offset(last, y), paint);
       }
     }
-    paint.color = color;
-    for (final x in positions) {
-      canvas.drawCircle(Offset(width * x, y), 3.6, paint);
+    for (final (i, x) in positions.indexed) {
+      canvas.drawCircle(Offset(width * x, y), 3.6, paint..color = colors[i]);
     }
   }
 

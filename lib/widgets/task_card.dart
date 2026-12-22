@@ -23,13 +23,13 @@ class TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final deadline = Deadline(todo, now);
-    final accent = Horizon.of(deadline.left).color;
+    final accent = PanelStyle.deadlineColor(deadline.left);
     final due = dueLabel(todo.dateTime, now);
     final description = todo.description.trim().replaceAll(RegExp(r'\s+'), ' ');
     const meta = TextStyle(color: PanelStyle.muted, fontSize: 12);
     final radius = BorderRadius.circular(16);
     return Material(
-      color: PanelStyle.surface,
+      color: PanelStyle.taskSurface(deadline),
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side: BorderSide(

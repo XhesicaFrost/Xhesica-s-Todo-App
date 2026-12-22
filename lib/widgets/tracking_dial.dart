@@ -24,8 +24,10 @@ class TrackingDial extends StatelessWidget {
   Widget build(BuildContext context) {
     final task = deadline?.todo;
     final pinned = task?.pinned ?? false;
-    final late = deadline?.overdue ?? false;
-    final accent = late ? Horizon.late.color : Horizon.day.color;
+    final accent =
+        deadline == null
+            ? PanelStyle.text
+            : PanelStyle.deadlineColor(deadline!.left);
     return InkWell(
       onTap: task == null ? null : () => onEdit(task),
       child: Padding(
@@ -37,7 +39,7 @@ class TrackingDial extends StatelessWidget {
               children: [
                 SizedBox.square(
                   dimension: size,
-                  child: _Face(now, deadline, size),
+                  child: _Face(now, deadline, size, accent),
                 ),
                 SizedBox(width: box.maxWidth * .045),
                 Expanded(
@@ -150,11 +152,11 @@ class TrackingDial extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: PanelStyle.hudFont,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: PanelStyle.text,
+                color: due ? color : PanelStyle.text,
               ),
             ),
           ),
@@ -165,7 +167,8 @@ class TrackingDial extends StatelessWidget {
 }
 
 class _Face extends StatelessWidget {
-  const _Face(this.now, this.deadline, this.size);
+  const _Face(this.now, this.deadline, this.size, this.accent);
+  final Color accent;
   final double size;
   final DateTime now;
   final Deadline? deadline;
@@ -185,7 +188,7 @@ class _Face extends StatelessWidget {
       label: deadline?.label ?? '暂无追踪任务',
       excludeSemantics: true,
       child: CustomPaint(
-        painter: _ClockPainter(now, deadline?.todo.dateTime),
+        painter: _ClockPainter(now, deadline?.todo.dateTime, accent),
         child: Center(
           child: FractionallySizedBox(
             widthFactor: (1 - 68 / size).clamp(.4, .54),
@@ -209,7 +212,7 @@ class _Face extends StatelessWidget {
                       fontFamily: PanelStyle.hudFont,
                       fontWeight: FontWeight.w700,
                       fontSize: 25,
-                      color: late ? Horizon.late.color : PanelStyle.text,
+                      color: accent,
                       height: 1.2,
                     ),
                   ),
@@ -225,7 +228,8 @@ class _Face extends StatelessWidget {
 
 /// Local midnight is at the top. One turn always represents 24 clock hours.
 class _ClockPainter extends CustomPainter {
-  const _ClockPainter(this.now, this.due);
+  const _ClockPainter(this.now, this.due, this.accent);
+  final Color accent;
   final DateTime now;
   final DateTime? due;
   static const turn = math.pi * 2;
@@ -290,7 +294,7 @@ class _ClockPainter extends CustomPainter {
       final end = _angle(due!);
       if (!late) {
         paint
-          ..color = PanelStyle.mint
+          ..color = accent
           ..strokeWidth = 4.5;
         canvas.drawArc(
           circle,
@@ -306,7 +310,7 @@ class _ClockPainter extends CustomPainter {
       canvas.rotate(math.pi / 4);
       paint
         ..style = PaintingStyle.fill
-        ..color = late ? Horizon.late.color : Horizon.day.color;
+        ..color = accent;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           near
@@ -329,5 +333,7 @@ class _ClockPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ClockPainter oldDelegate) =>
-      oldDelegate.now != now || oldDelegate.due != due;
+      oldDelegate.now != now ||
+      oldDelegate.due != due ||
+      oldDelegate.accent != accent;
 }
