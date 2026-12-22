@@ -3,6 +3,7 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import '../models/todo.dart';
 import '../models/repeat_schedule.dart';
 import '../models/deadline.dart';
+import '../widgets/priority_mark.dart';
 
 class EditTodoPage extends StatefulWidget {
   const EditTodoPage({super.key, this.todo});
@@ -434,7 +435,19 @@ class _EditTodoPageState extends State<EditTodoPage> {
                         for (final priority in Priority.values)
                           DropdownMenuItem(
                             value: priority,
-                            child: Text(priority.displayName),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (priority !=
+                                    Priority.notImportantNotUrgent) ...[
+                                  ExcludeSemantics(
+                                    child: PriorityMark(priority),
+                                  ),
+                                  const SizedBox(width: 10),
+                                ],
+                                Flexible(child: Text(priority.displayName)),
+                              ],
+                            ),
                           ),
                       ],
                       onChanged: (value) => setState(() => _priority = value!),

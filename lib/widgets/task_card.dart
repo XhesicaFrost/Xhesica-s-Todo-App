@@ -3,6 +3,7 @@ import '../models/deadline.dart';
 import '../models/todo.dart';
 import 'panel_style.dart';
 import 'hourglass.dart';
+import 'priority_mark.dart';
 
 class TaskCard extends StatelessWidget {
   const TaskCard({
@@ -55,9 +56,9 @@ class TaskCard extends StatelessWidget {
                         color: todo.isDone ? PanelStyle.muted : PanelStyle.text,
                         decoration:
                             todo.isDone ? TextDecoration.lineThrough : null,
-                        fontSize: compact ? 14.5 : 17,
-                        height: 1.32,
-                        fontWeight: FontWeight.w600,
+                        fontFamily: PanelStyle.titleFont,
+                        fontSize: compact ? 17.5 : 21,
+                        height: 1.22,
                       ),
                     ),
                   ),
@@ -120,50 +121,40 @@ class TaskCard extends StatelessWidget {
             ),
           Row(
             children: [
-              if (todo.pinned) ...[
-                const Icon(
-                  Icons.push_pin_rounded,
-                  size: 14,
-                  color: PanelStyle.mint,
-                  semanticLabel: '已钉选',
-                ),
-                const SizedBox(width: 4),
-              ],
-              if (todo.repeat != null) ...[
-                Tooltip(
-                  message: '${todo.repeat!.frequency}重复',
-                  child: const Icon(
-                    Icons.repeat_rounded,
-                    size: 15,
-                    color: PanelStyle.mint,
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-              if (todo.color != null) ...[
-                CircleAvatar(radius: 4, backgroundColor: todo.color),
-                const SizedBox(width: 6),
-              ],
-              if (todo.priority != Priority.notImportantNotUrgent) ...[
-                Tooltip(
-                  message: todo.priority.displayName,
-                  child: Icon(
-                    todo.priority.icon,
-                    color: todo.priority.color,
-                    size: 14,
-                  ),
-                ),
-                const SizedBox(width: 3),
-              ],
               Expanded(
-                child: Text(
-                  due,
-                  style: meta,
-                  semanticsLabel: '$due 截止',
-                  maxLines: compact ? 1 : 2,
-                  overflow: TextOverflow.ellipsis,
+                child: Wrap(
+                  spacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (todo.pinned)
+                      const Icon(
+                        Icons.push_pin_rounded,
+                        size: 14,
+                        color: PanelStyle.mint,
+                        semanticLabel: '已钉选',
+                      ),
+                    if (todo.repeat != null)
+                      Tooltip(
+                        message: '${todo.repeat!.frequency}重复',
+                        child: const Icon(
+                          Icons.repeat_rounded,
+                          size: 15,
+                          color: PanelStyle.mint,
+                        ),
+                      ),
+                    if (todo.color != null)
+                      CircleAvatar(radius: 4, backgroundColor: todo.color),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(due, style: meta, semanticsLabel: '$due 截止'),
+                    ),
+                  ],
                 ),
               ),
+              if (todo.priority != Priority.notImportantNotUrgent) ...[
+                const SizedBox(width: 5),
+                PriorityMark(todo.priority, muted: todo.isDone),
+              ],
             ],
           ),
           if (compact) const Spacer() else const SizedBox(height: 10),

@@ -22,44 +22,11 @@ extension PriorityExtension on Priority {
     }
   }
 
-  String get shortName {
-    switch (this) {
-      case Priority.importantUrgent:
-        return '重急';
-      case Priority.importantNotUrgent:
-        return '重缓';
-      case Priority.notImportantUrgent:
-        return '急';
-      case Priority.notImportantNotUrgent:
-        return '缓';
-    }
-  }
+  bool get isImportant =>
+      this == Priority.importantUrgent || this == Priority.importantNotUrgent;
 
-  Color get color {
-    switch (this) {
-      case Priority.importantUrgent:
-        return Colors.red; // 红色 - 最高优先级
-      case Priority.importantNotUrgent:
-        return Colors.orange; // 橙色 - 重要但不急
-      case Priority.notImportantUrgent:
-        return Colors.yellow.shade700; // 黄色 - 紧急但不重要
-      case Priority.notImportantNotUrgent:
-        return Colors.green; // 绿色 - 最低优先级
-    }
-  }
-
-  IconData get icon {
-    switch (this) {
-      case Priority.importantUrgent:
-        return Icons.priority_high;
-      case Priority.importantNotUrgent:
-        return Icons.star;
-      case Priority.notImportantUrgent:
-        return Icons.schedule;
-      case Priority.notImportantNotUrgent:
-        return Icons.low_priority;
-    }
-  }
+  bool get isUrgent =>
+      this == Priority.importantUrgent || this == Priority.notImportantUrgent;
 }
 
 class Todo {

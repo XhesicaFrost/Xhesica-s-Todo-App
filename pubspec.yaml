@@ -70,11 +70,15 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/ChakraPetch-OFL.txt
+    - assets/fonts/SmileySans-OFL.txt
   fonts:
     - family: ChakraPetch
       fonts:
         - asset: assets/fonts/ChakraPetch-Bold.ttf
           weight: 700
+    - family: SmileySans
+      fonts:
+        - asset: assets/fonts/SmileySans-Oblique.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

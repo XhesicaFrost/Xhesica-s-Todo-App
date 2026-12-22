@@ -106,8 +106,9 @@ dependencies:
 3. 长按卡片，拖到目标位置松手即可调整顺序。网格和列表都支持拖动，在屏幕边缘停留可滚动。排序菜单可切换手动排序、截止时间和优先级。手动顺序保存在本机，时间轴始终按时间排列。
 4. 左滑卡片或在编辑页删除任务，右上角「更多」里可以打开回收站，7 天内可恢复。
 5. 点放大镜按标题、备注、优先级、状态、颜色或日期搜索。打开首页时自动获取随机一言。点标题旁的刷新按钮换一句，点句子可查看全文。获取失败时显示「Time is running out」。
+6. 在编辑页设置优先级。卡片和追踪区用「!」表示重要，「»」表示紧急，「»!」表示两者兼有，普通任务留空。倒计时颜色只随剩余时间变化。
 
-倒计时数字和表盘使用 [Chakra Petch](https://github.com/google/fonts/tree/main/ofl/chakrapetch)，按 [SIL Open Font License 1.1](assets/fonts/ChakraPetch-OFL.txt) 随应用分发。中文沿用系统字体。
+倒计时数字和表盘使用 [Chakra Petch](https://github.com/google/fonts/tree/main/ofl/chakrapetch)，按 [SIL Open Font License 1.1](assets/fonts/ChakraPetch-OFL.txt) 随应用分发。面板标题、追踪任务名和卡片标题使用[得意黑 Smiley Sans](https://github.com/atelier-anchor/smiley-sans/releases/tag/v2.0.1)，随附 [SIL Open Font License 1.1](assets/fonts/SmileySans-OFL.txt)。一言和备注沿用系统字体。
 
 开发说明见[项目结构](PROJECT_STRUCTURE.md)。
 

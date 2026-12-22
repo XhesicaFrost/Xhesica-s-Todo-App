@@ -504,8 +504,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                           Text(
                             widget.title,
                             style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 24,
+                              fontFamily: PanelStyle.titleFont,
+                              fontSize: 29,
+                              height: 1.18,
                             ),
                           ),
                           Text(

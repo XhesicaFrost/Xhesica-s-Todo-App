@@ -11,6 +11,10 @@ void main() {
       'assets/fonts/ChakraPetch-OFL.txt',
     );
     yield LicenseEntryWithLineBreaks(['Chakra Petch'], license);
+    final smiley = await rootBundle.loadString(
+      'assets/fonts/SmileySans-OFL.txt',
+    );
+    yield LicenseEntryWithLineBreaks(['得意黑 Smiley Sans'], smiley);
   });
   runApp(const MyApp());
 }

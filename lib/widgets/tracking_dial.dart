@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/deadline.dart';
 import '../models/todo.dart';
 import 'panel_style.dart';
+import 'priority_mark.dart';
 
 class TrackingDial extends StatelessWidget {
   const TrackingDial({
@@ -80,15 +81,27 @@ class TrackingDial extends StatelessWidget {
                             ),
                         ],
                       ),
-                      Text(
-                        task?.title ?? (hasLate ? '仅剩逾期任务' : '暂无待办任务'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 18,
-                          height: 1.28,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              task?.title ?? (hasLate ? '仅剩逾期任务' : '暂无待办任务'),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: PanelStyle.titleFont,
+                                fontSize: 19.5,
+                                height: 1.22,
+                              ),
+                            ),
+                          ),
+                          if (task != null &&
+                              task.priority !=
+                                  Priority.notImportantNotUrgent) ...[
+                            const SizedBox(width: 6),
+                            PriorityMark(task.priority),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 12),
                       _timeLine(

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:todolist/models/todo.dart';
 import 'package:todolist/pages/home_page.dart';
 import 'package:todolist/widgets/task_card.dart';
+import 'package:todolist/widgets/priority_mark.dart';
 import 'package:todolist/widgets/deadline_panel.dart';
 import 'package:todolist/widgets/live_clock.dart';
 
@@ -20,6 +21,34 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('editing priority updates the tracked task and its card', (
+    tester,
+  ) async {
+    final task = Todo(
+      title: '交稿',
+      description: '',
+      dateTime: DateTime.now().add(const Duration(hours: 1)),
+    );
+    await pumpBoard(tester, [task]);
+    expect(find.byType(PriorityMark), findsNothing);
+    await tester.tap(find.text('交稿').first);
+    await tester.pumpAndSettle();
+    final menu = find.byType(DropdownButtonFormField<Priority>);
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重要且紧急').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('保存修改'));
+    await tester.tap(find.text('保存修改'));
+    await tester.pumpAndSettle();
+    final marks = tester.widgetList<PriorityMark>(find.byType(PriorityMark));
+    expect(marks.map((m) => m.priority), [
+      Priority.importantUrgent,
+      Priority.importantUrgent,
+    ]);
+  });
 
   testWidgets('create, edit from search, complete and reopen the same task', (
     tester,
