@@ -39,19 +39,23 @@ class Deadline {
     return '${value.floor()}%';
   }
 
-  String get time {
-    if (todo.isDone) return '已完成';
+  Duration get displayDuration {
     // Round future durations up so zero always means the deadline has passed.
     final seconds =
         overdue
             ? left.abs().inSeconds
             : (left.inMicroseconds + 999999) ~/ 1000000;
-    final duration = Duration(seconds: seconds);
+    return Duration(seconds: seconds);
+  }
+
+  String get time {
+    if (todo.isDone) return '已完成';
+    final duration = displayDuration;
     if (duration.inDays > 0) {
       if (duration.inHours % 24 == 0) return '${duration.inDays} 天';
       return '${duration.inDays} 天 ${duration.inHours % 24} 小时';
     }
-    return '${two(duration.inHours)}:${two(duration.inMinutes % 60)}:${two(seconds % 60)}';
+    return '${two(duration.inHours)}:${two(duration.inMinutes % 60)}:${two(duration.inSeconds % 60)}';
   }
 
   String get label => todo.isDone ? time : '${overdue ? '已逾期' : '剩余'} $time';
@@ -86,6 +90,7 @@ class DeadlineOverview {
   }) {
     for (final todo in active) {
       final deadline = Deadline(todo, now);
+      if (todo.pinned) pinned = deadline;
       final horizon = Horizon.of(deadline.left);
       buckets[horizon]!.add(todo);
       if (horizon == Horizon.day) {
@@ -113,4 +118,6 @@ class DeadlineOverview {
   final events = <TimelineEvent>[];
   final buckets = {for (final horizon in Horizon.values) horizon: <Todo>[]};
   Deadline? next;
+  Deadline? pinned;
+  Deadline? get tracked => pinned ?? next;
 }

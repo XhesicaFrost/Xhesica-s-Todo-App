@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/deadline.dart';
 import '../models/todo.dart';
 import 'panel_style.dart';
+import 'hourglass.dart';
 
 class TaskCard extends StatelessWidget {
   const TaskCard({
@@ -31,7 +32,9 @@ class TaskCard extends StatelessWidget {
       color: PanelStyle.surface,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: const BorderSide(color: PanelStyle.border),
+        side: BorderSide(
+          color: todo.pinned ? PanelStyle.mint : PanelStyle.border,
+        ),
       ),
       child: InkWell(
         onTap: onEdit,
@@ -117,6 +120,15 @@ class TaskCard extends StatelessWidget {
             ),
           Row(
             children: [
+              if (todo.pinned) ...[
+                const Icon(
+                  Icons.push_pin_rounded,
+                  size: 14,
+                  color: PanelStyle.mint,
+                  semanticLabel: '已钉选',
+                ),
+                const SizedBox(width: 4),
+              ],
               if (todo.repeat != null) ...[
                 Tooltip(
                   message: '${todo.repeat!.frequency}重复',
@@ -156,53 +168,28 @@ class TaskCard extends StatelessWidget {
           ),
           if (compact) const Spacer() else const SizedBox(height: 10),
           if (!todo.isDone) ...[
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (deadline.overdue)
-                    Text(
-                      '逾期',
-                      semanticsLabel: '',
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    )
-                  else
-                    Icon(
-                      Icons.hourglass_bottom_rounded,
-                      size: 15,
-                      color: accent,
-                    ),
-                  const SizedBox(width: 5),
-                  Text(
-                    deadline.time,
-                    semanticsLabel: deadline.label,
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: PanelStyle.digits,
-                      fontSize: deadline.left.abs().inDays > 0 ? 19 : 23,
-                      height: 1.2,
+            Row(
+              children: [
+                Semantics(
+                  label: '剩余时间',
+                  value: deadline.percent,
+                  child: Hourglass(
+                    fraction: deadline.remaining,
+                    color: accent,
+                    second: now.second,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _Countdown(deadline, accent),
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Semantics(
-              label: '剩余时间',
-              value: deadline.percent,
-              child: SizedBox(
-                width: double.infinity,
-                height: 7,
-                child: CustomPaint(
-                  painter: _TimeBar(deadline.remaining, accent),
                 ),
-              ),
+              ],
             ),
           ] else
             const Text(
@@ -218,35 +205,57 @@ class TaskCard extends StatelessWidget {
   }
 }
 
-class _TimeBar extends CustomPainter {
-  const _TimeBar(this.value, this.color);
-  final double value;
-  final Color color;
+class _Countdown extends StatelessWidget {
+  const _Countdown(this.deadline, this.accent);
+  final Deadline deadline;
+  final Color accent;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    const gap = 2.0;
-    final count = (size.width / 9).round().clamp(1, 40);
-    final step = (size.width + gap) / count;
-    final paint = Paint();
-    for (var i = 0; i < count; i++) {
-      final rect = Rect.fromLTWH(i * step, 0, step - gap, size.height);
-      final segment = RRect.fromRectAndRadius(rect, const Radius.circular(1.5));
-      paint.color = PanelStyle.track;
-      canvas.drawRRect(segment, paint);
-      final fraction = (value * count - i).clamp(0.0, 1.0);
-      if (fraction == 0) continue;
-      paint.color = color;
-      canvas.save();
-      canvas.clipRect(
-        Rect.fromLTWH(rect.left, 0, rect.width * fraction, size.height),
-      );
-      canvas.drawRRect(segment, paint);
-      canvas.restore();
-    }
+  Widget build(BuildContext context) {
+    final long = deadline.displayDuration.inDays > 0;
+    final style = TextStyle(
+      color: accent,
+      fontFamily: PanelStyle.hudFont,
+      fontWeight: FontWeight.w700,
+      fontSize: long ? 20 : 24,
+      height: 1.15,
+    );
+    return Semantics(
+      label: deadline.label,
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (deadline.overdue)
+            Text(
+              '已逾期',
+              style: TextStyle(
+                color: accent,
+                fontWeight: FontWeight.w600,
+                fontSize: 11,
+                height: 1.05,
+              ),
+            ),
+          if (long)
+            Text(deadline.time, style: style)
+          else
+            // Chakra Petch uses proportional digits. Reserve a constant width
+            // for each numeral so a ticking second cannot move the other digits.
+            MediaQuery.withNoTextScaling(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final c in deadline.time.split(''))
+                    SizedBox(
+                      width: c == ':' ? 7 : 16,
+                      child: Text(c, style: style, textAlign: TextAlign.center),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
-
-  @override
-  bool shouldRepaint(_TimeBar oldDelegate) =>
-      oldDelegate.value != value || oldDelegate.color != color;
 }

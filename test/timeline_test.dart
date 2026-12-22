@@ -99,7 +99,12 @@ void main() {
         onEdit: (task) => edited = task,
       );
       expect(find.text('23:00  +2'), findsOneWidget);
-      await tester.tap(find.text('现在'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DeadlineTimeline),
+          matching: find.text('现在'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(ListTile), findsNWidgets(4));
       expect(

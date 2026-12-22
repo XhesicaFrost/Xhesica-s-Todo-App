@@ -314,6 +314,8 @@ class _EditTodoPageState extends State<EditTodoPage> {
         color: _color,
         priority: _priority,
         createdAt: original?.createdAt ?? now,
+        pinned: original?.pinned ?? false,
+        manualOrder: original?.manualOrder,
         dateTime: due,
         repeat: schedule,
         cycleStartedAt:

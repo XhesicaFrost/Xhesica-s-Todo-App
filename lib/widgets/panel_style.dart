@@ -9,6 +9,7 @@ abstract final class PanelStyle {
   static const text = Color(0xfff1f4f8);
   static const muted = Color(0xffa3afbf);
   static const mint = Color(0xff66f0c4);
+  static const hudFont = 'ChakraPetch';
   static const digits = [FontFeature.tabularFigures()];
 }
 

@@ -70,6 +70,8 @@ class Todo {
   final RepeatSchedule? repeat;
   DateTime? cycleStartedAt;
   bool isDone;
+  bool pinned;
+  int? manualOrder;
   Color? color;
   Priority priority; // 新增优先级字段
   DateTime? deletedAt; // 软删除时间
@@ -82,6 +84,8 @@ class Todo {
     this.repeat,
     this.cycleStartedAt,
     this.isDone = false,
+    this.pinned = false,
+    this.manualOrder,
     this.color,
     this.priority = Priority.notImportantNotUrgent, // 默认为最低优先级
     this.deletedAt,
@@ -126,6 +130,8 @@ class Todo {
     return Todo(
       createdAt: createdAt,
       repeat: repeat,
+      pinned: pinned,
+      manualOrder: manualOrder,
       cycleStartedAt: cycleStartedAt,
       title: title ?? this.title,
       description: description ?? this.description,
@@ -144,6 +150,8 @@ class Todo {
       if (repeat != null) 'repeat': repeat!.toJson(),
       if (cycleStartedAt != null)
         'cycleStartedAt': cycleStartedAt!.toIso8601String(),
+      if (pinned) 'pinned': true,
+      if (manualOrder != null) 'manualOrder': manualOrder,
       'title': title,
       'description': description,
       'dateTime': dateTime.toIso8601String(),
@@ -163,6 +171,8 @@ class Todo {
               ? null
               : RepeatSchedule.fromJson(json['repeat']),
       cycleStartedAt: DateTime.tryParse(json['cycleStartedAt'] ?? ''),
+      pinned: json['pinned'] == true,
+      manualOrder: json['manualOrder'] as int?,
       title: json['title'] ?? '',
       description: json['description'] ?? '',
       dateTime: DateTime.parse(json['dateTime']),

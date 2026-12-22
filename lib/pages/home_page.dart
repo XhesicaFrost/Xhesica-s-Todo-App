@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/todo.dart';
+import '../models/task_order.dart';
+import '../widgets/reorderable_task.dart';
 import '../models/deadline.dart';
 import '../widgets/deadline_panel.dart';
 import '../widgets/panel_style.dart';
@@ -41,7 +43,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   bool _loading = true;
   bool _failed = false;
   bool _showDone = false;
-  bool _byPriority = false;
+  TaskOrder _order = TaskOrder.deadline;
   bool _grid = true;
   Horizon? _filter;
 
@@ -101,6 +103,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _todos = todos;
+        if (todos.any((t) => t.manualOrder != null)) _order = TaskOrder.manual;
         _loading = _failed = false;
       });
       if (_refreshRepeats()) await _persist();
@@ -157,7 +160,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _trash(Todo todo) async {
-    await _change(() => todo.deletedAt = DateTime.now());
+    await _change(() {
+      todo.pinned = false;
+      todo.deletedAt = DateTime.now();
+    });
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -167,7 +173,58 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _toggle(Todo todo) => _change(() => todo.isDone = !todo.isDone);
+  Future<void> _toggle(Todo todo) => _change(() {
+    todo.isDone = !todo.isDone;
+    if (todo.isDone) todo.pinned = false;
+  });
+
+  Future<void> _chooseTracked(List<Todo> active, DateTime now) async {
+    final options = [...active]..sort(TaskOrder.deadline.compare);
+    final index = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: PanelStyle.surface,
+      showDragHandle: true,
+      builder:
+          (context) => SafeArea(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: options.length + 1,
+              itemBuilder: (context, i) {
+                final task = i == 0 ? null : options[i - 1];
+                final selected = task?.pinned ?? !options.any((t) => t.pinned);
+                return ListTile(
+                  onTap: () => Navigator.pop(context, i),
+                  selected: selected,
+                  leading: Icon(
+                    task == null
+                        ? Icons.schedule_rounded
+                        : Icons.push_pin_outlined,
+                  ),
+                  title: Text(task?.title ?? '自动追踪'),
+                  subtitle: Text(
+                    task == null ? '最近即将截止的任务' : dueLabel(task.dateTime, now),
+                  ),
+                  trailing: selected ? const Icon(Icons.check_rounded) : null,
+                );
+              },
+            ),
+          ),
+    );
+    if (!mounted || index == null) return;
+    final choice = index == 0 ? null : options[index - 1];
+    await _change(() {
+      for (final t in _todos) {
+        t.pinned = t == choice && !t.isDone && !t.isDeleted;
+      }
+    });
+  }
+
+  void _reorder(List<Todo> items, Todo source, Todo target) {
+    if (!TaskOrder.move(_todos, items, source, target)) return;
+    setState(() => _order = TaskOrder.manual);
+    _persist();
+  }
+
   Future<void> _restore(Todo todo) => _change(() => todo.deletedAt = null);
 
   void _openTrash() {
@@ -254,11 +311,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     final active = _todos.where((t) => !t.isDeleted && !t.isDone).toList();
     final done = _todos.where((t) => !t.isDeleted && t.isDone).toList();
     final sorted = _showDone ? done : active;
-    sorted.sort((a, b) {
-      final priority = a.priority.index.compareTo(b.priority.index);
-      if (_byPriority && priority != 0) return priority;
-      return a.dateTime.compareTo(b.dateTime);
-    });
+    sorted.sort(_order.compare);
     final size = MediaQuery.sizeOf(context);
     final split = size.width >= 600 && size.height < 510;
     return Scaffold(
@@ -275,7 +328,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                 final items =
                     _filter != null
                         ? overview.buckets[_filter]!
-                        : _byPriority && !_showDone
+                        : _order == TaskOrder.priority && !_showDone
                         ? [
                           ...overview.buckets[Horizon.late]!,
                           ...sorted.where((t) => t.dateTime.isAfter(now)),
@@ -289,6 +342,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                     selected: _filter,
                     onFilter: _selectFilter,
                     onEdit: _edit,
+                    onSwitch:
+                        active.isEmpty
+                            ? null
+                            : () => _chooseTracked(active, now),
                   ),
                 );
                 final tasks = CustomScrollView(
@@ -374,25 +431,34 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         final compact = _grid && columns > 1 && textScale <= 1.15;
         Widget buildTile(BuildContext context, int index) {
           final todo = items[index];
-          return Dismissible(
+          return ReorderableTask(
             key: ObjectKey(todo),
-            direction: DismissDirection.endToStart,
-            background: Container(
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(16),
+            todo: todo,
+            index: index,
+            length: items.length,
+            onDrop: (source) => _reorder(items, source, todo),
+            onMove:
+                (direction) => _reorder(items, todo, items[index + direction]),
+            child: Dismissible(
+              key: ObjectKey(todo),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(Icons.delete_outline),
               ),
-              child: const Icon(Icons.delete_outline),
-            ),
-            onDismissed: (_) => _trash(todo),
-            child: TaskCard(
-              todo: todo,
-              now: now,
-              compact: compact,
-              onEdit: () => _edit(todo),
-              onToggle: () => _toggle(todo),
+              onDismissed: (_) => _trash(todo),
+              child: TaskCard(
+                todo: todo,
+                now: now,
+                compact: compact,
+                onEdit: () => _edit(todo),
+                onToggle: () => _toggle(todo),
+              ),
             ),
           );
         }
@@ -523,17 +589,19 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PopupMenuButton<bool>(
+              PopupMenuButton<TaskOrder>(
                 tooltip: '排序方式',
-                initialValue: _byPriority,
-                onSelected: (value) => setState(() => _byPriority = value),
-                icon: Icon(
-                  _byPriority ? Icons.flag_outlined : Icons.sort_rounded,
-                ),
+                initialValue: _order,
+                onSelected: (value) => setState(() => _order = value),
+                icon: Icon(switch (_order) {
+                  TaskOrder.deadline => Icons.sort_rounded,
+                  TaskOrder.priority => Icons.flag_outlined,
+                  TaskOrder.manual => Icons.drag_indicator_rounded,
+                }),
                 itemBuilder:
-                    (_) => const [
-                      PopupMenuItem(value: false, child: Text('截止时间')),
-                      PopupMenuItem(value: true, child: Text('优先级')),
+                    (_) => [
+                      for (final order in TaskOrder.values)
+                        PopupMenuItem(value: order, child: Text(order.title)),
                     ],
               ),
               IconButton(

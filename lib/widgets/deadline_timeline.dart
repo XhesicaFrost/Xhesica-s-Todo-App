@@ -148,6 +148,7 @@ class DeadlineTimeline extends StatelessWidget {
                               fontSize: 12,
                               color:
                                   h == 0 ? PanelStyle.mint : PanelStyle.muted,
+                              fontFamily: PanelStyle.hudFont,
                               fontFeatures: PanelStyle.digits,
                             ),
                           ),
@@ -180,6 +181,7 @@ class DeadlineTimeline extends StatelessWidget {
               style: TextStyle(
                 color: Horizon.day.color,
                 fontSize: 13,
+                fontFamily: PanelStyle.hudFont,
                 fontFeatures: PanelStyle.digits,
                 fontWeight: FontWeight.w600,
               ),

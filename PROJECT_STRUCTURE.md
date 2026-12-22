@@ -8,10 +8,14 @@
 | `models/repeat_schedule.dart` | 按本地日期和星期计算每天或每周的执行时间及本轮起点 |
 | `models/deadline.dart` | 基于指定时刻计算剩余时间、逾期状态、百分比和显示文本，汇总各时间段的任务并选出最近的截止时间 |
 | `widgets/live_clock.dart` | 每个列表共用一个时钟，页面隐藏或应用进入后台时暂停，恢复后按当前时间刷新 |
-| `widgets/deadline_panel.dart` | 显示下一项截止任务、剩余时间仪表和默认折叠的分段统计 |
+| `models/task_order.dart` | 排序规则和筛选后的手动调序 |
+| `widgets/reorderable_task.dart` | 卡片长按、拖动、边缘滚动和无障碍操作 |
+| `widgets/tracking_dial.dart` | 24 小时钟面、追踪任务和截止时间 |
+| `widgets/hourglass.dart` | 按上下仓沙子面积绘制剩余比例 |
+| `widgets/deadline_panel.dart` | 组合追踪表盘、时间轴和默认折叠的分段统计 |
 | `widgets/deadline_timeline.dart` | 绘制未来 24 小时时间轴，合并相邻标注并展开完整日程 |
 | `widgets/panel_style.dart` | 面板配色、各时间段的颜色及等宽数字样式 |
-| `widgets/task_card.dart` | 网格和列表共用的任务卡片及分段时间条 |
+| `widgets/task_card.dart` | 网格和列表共用的任务卡片及固定字位倒计时 |
 | `pages/home_page.dart` | 管理任务集合、排序和完成状态，在加载、恢复前台、跨日及任务变更时刷新重复任务 |
 | `pages/edit_todo_page.dart` | 新建和编辑共用表单，处理截止时间、快捷时长、重复规则、颜色、优先级和备注 |
 | `pages/search_page.dart` | 在首页的任务集合中搜索和筛选，编辑及完成操作回传首页 |
@@ -21,7 +25,9 @@
 
 ## 本地数据
 
-应用在文档目录下存储 `todo_list.json`。每条任务的 `createdAt` 和 `dateTime` 分别表示创建时间和当前截止时间。剩余时间条取本轮起点至截止时间之间尚未用完的时间比例，范围为 0 到 1。起点默认为创建时间，重复任务使用 `cycleStartedAt`。
+应用在文档目录下存储 `todo_list.json`。每条任务的 `createdAt` 和 `dateTime` 分别表示创建时间和当前截止时间。沙漏上仓取本轮起点至截止时间之间尚未用完的时间比例，范围为 0 到 1。起点默认为创建时间，重复任务使用 `cycleStartedAt`。
+
+钉选状态 `pinned` 和手动序号 `manualOrder` 均为可选字段。旧数据默认自动追踪并按截止时间排列。有手动顺序时，重新打开应用会恢复该顺序。
 
 缺少 `repeat` 的记录按普通任务处理。重复规则存储 `hour`、`minute` 和 `weekdays`，空数组表示每天，1 到 7 表示周一到周日。执行日结束后原记录更新为下一轮，重置 `isDone`。回收站内的任务暂停刷新。时间轴中的下次安排由规则推算，不额外写入文件。
 
