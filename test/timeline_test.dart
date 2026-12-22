@@ -53,6 +53,9 @@ void main() {
         event('今晚', 30),
       ];
       await pumpPanel(tester, start, events);
+      expect(find.textContaining('未来 24 小时'), findsNothing);
+      expect(find.text('展开统计'), findsOneWidget);
+      expect(find.text('+24h'), findsOneWidget);
       final timeline = find.byType(DeadlineTimeline);
       Finder label(String text) =>
           find.descendant(of: timeline, matching: find.text(text));

@@ -35,7 +35,7 @@ class _DeadlinePanelState extends State<DeadlinePanel> {
     final dial = InkWell(
       onTap: next == null ? null : () => widget.onEdit(next.todo),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 16, 16, 12),
+        padding: const EdgeInsets.fromLTRB(14, 16, 16, 0),
         child: LayoutBuilder(
           builder: (context, box) {
             final size = math.min(146.0, box.maxWidth * .43);
@@ -132,7 +132,12 @@ class _DeadlinePanelState extends State<DeadlinePanel> {
                 box.maxWidth >= 680
                     ? Row(
                       children: [
-                        Expanded(child: dial),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: dial,
+                          ),
+                        ),
                         const SizedBox(
                           height: 112,
                           child: VerticalDivider(
@@ -155,22 +160,15 @@ class _DeadlinePanelState extends State<DeadlinePanel> {
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
       child: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10),
-            child: Divider(height: 1, color: PanelStyle.border),
-          ),
           Padding(
             padding: const EdgeInsets.only(left: 10),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    '未来 24 小时 · ${widget.overview.events.length} 项',
-                    style: const TextStyle(
-                      color: PanelStyle.text,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                const Expanded(
+                  child: Divider(
+                    height: 1,
+                    endIndent: 6,
+                    color: PanelStyle.border,
                   ),
                 ),
                 Semantics(

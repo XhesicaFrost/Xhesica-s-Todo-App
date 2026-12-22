@@ -89,7 +89,7 @@ class DeadlineTimeline extends StatelessWidget {
         }
         return Semantics(
           button: events.isNotEmpty,
-          label: events.isEmpty ? null : '未来 24 小时共 ${events.length} 项，点击查看日程',
+          label: events.isEmpty ? null : '查看未来 24 小时日程',
           child: InkWell(
             onTap: events.isEmpty ? null : () => _openAgenda(context),
             borderRadius: BorderRadius.circular(10),
