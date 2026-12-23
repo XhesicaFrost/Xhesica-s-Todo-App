@@ -6,13 +6,13 @@
 | --- | --- |
 | `models/todo.dart` | 任务字段、优先级、回收期限和 JSON 序列化 |
 | `models/repeat_schedule.dart` | 按本地日期和星期计算每天或每周的执行时间及本轮起点 |
-| `models/deadline.dart` | 基于指定时刻计算剩余时间、逾期状态、百分比和显示文本，汇总各时间段的任务并选出最近的截止时间 |
+| `models/deadline.dart` | 基于指定时刻计算剩余时间、逾期状态、百分比和显示文本，生成未来 24 小时的日程并选出追踪任务 |
 | `widgets/live_clock.dart` | 每个列表共用一个时钟，页面隐藏或应用进入后台时暂停，恢复后按当前时间刷新 |
 | `models/task_order.dart` | 排序规则和筛选后的手动调序 |
 | `widgets/reorderable_task.dart` | 卡片长按、拖动、边缘滚动和无障碍操作 |
 | `widgets/tracking_dial.dart` | 24 小时钟面、追踪任务和截止时间 |
 | `widgets/hourglass.dart` | 按上下仓沙子面积绘制剩余比例 |
-| `widgets/deadline_panel.dart` | 组合追踪表盘、时间轴和默认折叠的分段统计 |
+| `widgets/deadline_panel.dart` | 组合追踪表盘和时间轴 |
 | `widgets/deadline_timeline.dart` | 绘制未来 24 小时时间轴，合并相邻标注并展开完整日程 |
 | `widgets/panel_style.dart` | 面板配色、按实际剩余时长插值的倒计时颜色、临近截止时的卡片底色和数字样式 |
 | `widgets/priority_mark.dart` | 卡片、追踪区和编辑页共用的优先级符号和读屏说明 |

@@ -77,9 +77,7 @@ void main() {
                     DeadlinePanel(
                       overview: DeadlineOverview([a, b], time),
                       now: time,
-                      selected: null,
                       onEdit: (_) {},
-                      onFilter: (_) {},
                     ),
                     for (final todo in [a, b])
                       TaskCard(

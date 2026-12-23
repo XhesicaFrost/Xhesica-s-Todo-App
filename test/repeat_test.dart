@@ -89,7 +89,7 @@ void main() {
       final task = repeating(daily, DateTime(2026, 12, 22, 8, 30));
       final now = DateTime(2026, 12, 22, 10);
       final late = DeadlineOverview([task], now);
-      expect(late.buckets[Horizon.late], [task]);
+      expect(late.overdue, [task]);
       expect(late.events.single.dateTime, DateTime(2026, 12, 23, 8, 30));
       task.isDone = true;
       final completed = DeadlineOverview([], now, completed: [task]);

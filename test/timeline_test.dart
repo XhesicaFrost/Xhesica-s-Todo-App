@@ -4,6 +4,7 @@ import 'package:todolist/models/deadline.dart';
 import 'package:todolist/models/todo.dart';
 import 'package:todolist/widgets/deadline_panel.dart';
 import 'package:todolist/widgets/deadline_timeline.dart';
+import 'package:todolist/widgets/tracking_dial.dart';
 
 void main() {
   final start = DateTime(2026, 12, 31, 22, 30);
@@ -30,8 +31,6 @@ void main() {
               child: DeadlinePanel(
                 overview: DeadlineOverview(tasks, now),
                 now: now,
-                selected: null,
-                onFilter: (_) {},
                 onEdit: onEdit ?? (_) {},
               ),
             ),
@@ -41,6 +40,20 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('the timeline sits directly below the dial on phones', (
+    tester,
+  ) async {
+    for (final tasks in [
+      <Todo>[],
+      [event('交稿', 30)],
+    ]) {
+      await pumpPanel(tester, start, tasks);
+      final dial = tester.getRect(find.byType(TrackingDial));
+      final timeline = tester.getRect(find.byType(DeadlineTimeline));
+      expect(timeline.top - dial.bottom, inInclusiveRange(0, 8));
+    }
+  });
 
   testWidgets(
     'rolling 24h window spans midnight, includes +24h, excludes expired tasks',
@@ -54,7 +67,7 @@ void main() {
       ];
       await pumpPanel(tester, start, events);
       expect(find.textContaining('未来 24 小时'), findsNothing);
-      expect(find.text('展开统计'), findsOneWidget);
+      expect(find.text('展开统计'), findsNothing);
       expect(find.text('+24h'), findsOneWidget);
       final timeline = find.byType(DeadlineTimeline);
       Finder label(String text) =>

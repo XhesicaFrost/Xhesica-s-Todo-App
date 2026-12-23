@@ -216,7 +216,7 @@ class _Face extends StatelessWidget {
                       late ? '已逾期' : '还剩',
                       style: TextStyle(
                         fontSize: 13,
-                        color: late ? Horizon.late.color : PanelStyle.muted,
+                        color: late ? accent : PanelStyle.muted,
                       ),
                     ),
                   Text(

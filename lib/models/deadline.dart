@@ -61,27 +61,10 @@ class Deadline {
   String get label => todo.isDone ? time : '${overdue ? '已逾期' : '剩余'} $time';
 }
 
-enum Horizon {
-  late('已逾期'),
-  day('24 小时内'),
-  week('1–7 天'),
-  later('超过 7 天');
-
-  const Horizon(this.label);
-  final String label;
-
-  static Horizon of(Duration left) {
-    if (left <= Duration.zero) return late;
-    if (left <= const Duration(days: 1)) return day;
-    if (left <= const Duration(days: 7)) return week;
-    return later;
-  }
-}
-
 /// A timeline entry can preview tomorrow without creating a second task.
 typedef TimelineEvent = ({Todo todo, DateTime dateTime});
 
-/// Global overview, independent of the current grid filter and sort order.
+/// Shared snapshot for tracking, overdue tasks and the rolling timeline.
 class DeadlineOverview {
   DeadlineOverview(
     List<Todo> active,
@@ -91,24 +74,26 @@ class DeadlineOverview {
     for (final todo in active) {
       final deadline = Deadline(todo, now);
       if (todo.pinned) pinned = deadline;
-      final horizon = Horizon.of(deadline.left);
-      buckets[horizon]!.add(todo);
-      if (horizon == Horizon.day) {
+      if (deadline.overdue) {
+        overdue.add(todo);
+        continue;
+      }
+      if (deadline.left <= const Duration(hours: 24)) {
         events.add((todo: todo, dateTime: todo.dateTime));
       }
-      if (!deadline.overdue && (next == null || deadline.left < next!.left)) {
+      if (next == null || deadline.left < next!.left) {
         next = deadline;
       }
     }
     // The grid tracks the current cycle until midnight. After its scheduled
     // time, the following cycle may already fall within the next 24 hours.
-    for (final todo in buckets[Horizon.late]!.followedBy(completed)) {
+    for (final todo in overdue.followedBy(completed)) {
       final schedule = todo.repeat;
       if (schedule == null || todo.isDeleted || todo.dateTime.isAfter(now)) {
         continue;
       }
       final due = schedule.firstAfter(now);
-      if (Horizon.of(due.difference(now)) == Horizon.day) {
+      if (due.difference(now) <= const Duration(hours: 24)) {
         events.add((todo: todo, dateTime: due));
       }
     }
@@ -116,7 +101,7 @@ class DeadlineOverview {
   }
 
   final events = <TimelineEvent>[];
-  final buckets = {for (final horizon in Horizon.values) horizon: <Todo>[]};
+  final overdue = <Todo>[];
   Deadline? next;
   Deadline? pinned;
   Deadline? get tracked => pinned ?? next;

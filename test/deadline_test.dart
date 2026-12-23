@@ -72,24 +72,26 @@ void main() {
     },
   );
 
-  test('deadline buckets roll over at 7 days, 24 hours, and zero', () {
-    final short = task();
-    final day = task().copyWith(dateTime: end.add(const Duration(days: 1)));
-    final week = task().copyWith(dateTime: end.add(const Duration(days: 7)));
-    final active = [week, day, short];
-    final before = DeadlineOverview(
-      active,
-      end.subtract(const Duration(seconds: 1)),
-    );
-    expect(before.next!.todo, short);
-    expect(before.buckets[Horizon.later], [week]);
-    final at = DeadlineOverview(active, end);
-    expect(at.next!.todo, day);
-    expect(at.buckets[Horizon.late], [short]);
-    expect(at.buckets[Horizon.day], [day]);
-    expect(at.buckets[Horizon.week], [week]);
-    expect(at.buckets[Horizon.later], isEmpty);
-    expect(DeadlineOverview(active, week.dateTime).next, isNull);
-    expect(DeadlineOverview([], end).next, isNull);
-  });
+  test(
+    'timeline rolls forward at 24 hours and moves expired tasks to overdue',
+    () {
+      final short = task();
+      final day = task().copyWith(dateTime: end.add(const Duration(days: 1)));
+      final week = task().copyWith(dateTime: end.add(const Duration(days: 7)));
+      final active = [week, day, short];
+      final before = DeadlineOverview(
+        active,
+        end.subtract(const Duration(seconds: 1)),
+      );
+      expect(before.next!.todo, short);
+      expect(before.events.map((e) => e.todo), [short]);
+      expect(before.overdue, isEmpty);
+      final at = DeadlineOverview(active, end);
+      expect(at.next!.todo, day);
+      expect(at.overdue, [short]);
+      expect(at.events.map((e) => e.todo), [day]);
+      expect(DeadlineOverview(active, week.dateTime).next, isNull);
+      expect(DeadlineOverview([], end).next, isNull);
+    },
+  );
 }

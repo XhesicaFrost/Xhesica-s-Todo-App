@@ -45,12 +45,6 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   bool _showDone = false;
   TaskOrder _order = TaskOrder.deadline;
   bool _grid = true;
-  Horizon? _filter;
-
-  void _selectFilter(Horizon? value) => setState(() {
-    _showDone = false;
-    _filter = value;
-  });
 
   @override
   void initState() {
@@ -150,7 +144,6 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       await _change(() {
         if (todo == null) {
           _todos.add(result);
-          _filter = null;
           _showDone = false;
         } else {
           _todos[_todos.indexOf(todo)] = result;
@@ -326,11 +319,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
               builder: (now) {
                 final overview = DeadlineOverview(active, now, completed: done);
                 final items =
-                    _filter != null
-                        ? overview.buckets[_filter]!
-                        : _order == TaskOrder.priority && !_showDone
+                    _order == TaskOrder.priority && !_showDone
                         ? [
-                          ...overview.buckets[Horizon.late]!,
+                          ...overview.overdue,
                           ...sorted.where((t) => t.dateTime.isAfter(now)),
                         ]
                         : sorted;
@@ -339,8 +330,6 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                   child: DeadlinePanel(
                     overview: overview,
                     now: now,
-                    selected: _filter,
-                    onFilter: _selectFilter,
                     onEdit: _edit,
                     onSwitch:
                         active.isEmpty
@@ -575,17 +564,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         children: [
           Wrap(
             spacing: 18,
-            children: [
-              if (_filter == null)
-                _tab(false, '进行中 $active')
-              else
-                ActionChip(
-                  label: Text(_filter!.label),
-                  avatar: const Icon(Icons.close, size: 16),
-                  onPressed: () => _selectFilter(null),
-                ),
-              _tab(true, '已完成 $done'),
-            ],
+            children: [_tab(false, '进行中 $active'), _tab(true, '已完成 $done')],
           ),
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -626,11 +605,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       button: true,
       selected: selected,
       child: InkWell(
-        onTap:
-            () => setState(() {
-              _filter = null;
-              _showDone = done;
-            }),
+        onTap: () => setState(() => _showDone = done),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 13),
           child: Text(
@@ -653,9 +628,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            _filter != null
-                ? '这个时间段没有任务'
-                : _showDone
+            _showDone
                 ? '还没有完成的任务'
                 : hasDone
                 ? '任务已全部完成'
@@ -663,16 +636,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 10),
-          if (_filter != null)
-            TextButton(
-              onPressed: () => _selectFilter(null),
-              child: const Text('查看全部进行中任务'),
-            )
-          else
-            Text(
-              _showDone ? '点任务右侧的圆圈即可完成' : '点「新任务」开始倒计时',
-              style: const TextStyle(color: PanelStyle.muted),
-            ),
+          Text(
+            _showDone ? '点任务右侧的圆圈即可完成' : '点「新任务」开始倒计时',
+            style: const TextStyle(color: PanelStyle.muted),
+          ),
         ],
       ),
     ),

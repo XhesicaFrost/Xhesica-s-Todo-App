@@ -50,12 +50,3 @@ abstract final class PanelStyle {
     return Color.lerp(surface, deadlineColor(deadline.left), .12 * strength)!;
   }
 }
-
-extension HorizonStyle on Horizon {
-  Color get color => switch (this) {
-    Horizon.late => PanelStyle.deadlineColor(Duration.zero),
-    Horizon.day => const Color(0xffffb568),
-    Horizon.week => PanelStyle.deadlineColor(const Duration(days: 1)),
-    Horizon.later => PanelStyle.deadlineColor(const Duration(days: 7)),
-  };
-}

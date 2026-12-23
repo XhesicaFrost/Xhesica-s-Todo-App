@@ -235,7 +235,7 @@ void main() {
   });
 
   testWidgets(
-    'panel tracks the next deadline and filters the grid independently',
+    'panel follows the next deadline across tabs and task completion',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -257,20 +257,20 @@ void main() {
       expect(panel().overview.next!.todo, soon);
       expect(find.text('进行中 3'), findsOneWidget);
       expect(find.text('已完成 1'), findsOneWidget);
-      expect(find.text('超过 7 天'), findsNothing);
-      await tester.tap(find.text('展开统计'));
+      expect(find.byType(TaskCard), findsNWidgets(3));
+      await tester.tap(find.text('已完成 1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('超过 7 天'));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TaskCard>(find.byType(TaskCard)).todo, later);
+      expect(tester.widget<TaskCard>(find.byType(TaskCard)).todo, finished);
       expect(panel().overview.next!.todo, soon);
-      await tester.tap(find.text('24 小时内'));
+      await tester.tap(find.text('进行中 3'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('完成任务'));
+      final card = find.widgetWithText(TaskCard, soon.title);
+      await tester.tap(
+        find.descendant(of: card, matching: find.byTooltip('完成任务')),
+      );
       await tester.pumpAndSettle();
       expect(panel().overview.next!.todo, later);
-      await tester.tap(find.text('查看全部进行中任务'));
-      await tester.pumpAndSettle();
+      expect(panel().overview.next!.todo, later);
       expect(find.byType(TaskCard), findsNWidgets(2));
       await tester.tap(find.byTooltip('切换到列表'));
       await tester.pumpAndSettle();
