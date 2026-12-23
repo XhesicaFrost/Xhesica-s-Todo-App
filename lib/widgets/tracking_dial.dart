@@ -257,23 +257,29 @@ class _ClockPainter extends CustomPainter {
     final r = size.shortestSide / 2 - 7;
     final start = _angle(now);
     final delta = due?.difference(now);
+    const day = Duration(hours: 24);
+    final multiDay = delta != null && delta > day;
     final circle = Rect.fromCircle(center: center, radius: r);
-    final paint =
+    final ring =
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 4.5
-          ..color = PanelStyle.track;
-    canvas.drawCircle(center, r, paint);
+          ..color =
+              multiDay
+                  ? Color.lerp(PanelStyle.track, accent, .52)!
+                  : PanelStyle.track;
+    canvas.drawCircle(center, r, ring);
+    final tick = Paint()..style = PaintingStyle.stroke;
     for (int i = 0; i < 96; i++) {
       final a = (i / 96 - .25) * turn;
       final major = i % 4 == 0;
-      paint
+      tick
         ..color = major ? PanelStyle.muted : const Color(0xff485565)
         ..strokeWidth = major ? 1.5 : 1;
       canvas.drawLine(
         center + Offset.fromDirection(a, r - 5),
         center + Offset.fromDirection(a, r - (major ? 10 : 7.5)),
-        paint,
+        tick,
       );
       if (i % 24 == 0) {
         final label = TextPainter(
@@ -297,33 +303,30 @@ class _ClockPainter extends CustomPainter {
         label.dispose();
       }
     }
-    // Separate near-coincident markers radially around the deadline.
-    final near =
-        delta != null &&
-        delta.abs() <= const Duration(days: 1) &&
-        math.cos(start - _angle(due!)) > .98;
-    if (delta != null && delta.abs() <= const Duration(days: 1)) {
-      final late = delta <= Duration.zero;
+    var near = false;
+    if (delta != null && delta >= -day) {
       final end = _angle(due!);
-      if (!late) {
-        paint
-          ..color = accent
-          ..strokeWidth = 4.5;
+      // A tinted ring stands for whole days. The bright arc shows the
+      // remainder, or the entire time left once we hit the final 24 hours.
+      final arc = multiDay ? delta - Duration(days: delta.inDays) : delta;
+      if (arc > Duration.zero) {
         canvas.drawArc(
           circle,
           start,
-          turn * delta.inMicroseconds / Duration.microsecondsPerDay,
+          turn * (arc.inMicroseconds / Duration.microsecondsPerDay),
           false,
-          paint,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..color = accent
+            ..strokeWidth = ring.strokeWidth,
         );
       }
+      // Move the two markers apart even on exact multiples of 24 hours.
+      near = math.cos(start - end) > .98;
       final marker = center + Offset.fromDirection(end, near ? r - 7 : r);
       canvas.save();
       canvas.translate(marker.dx, marker.dy);
       canvas.rotate(math.pi / 4);
-      paint
-        ..style = PaintingStyle.fill
-        ..color = accent;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           near
@@ -331,17 +334,13 @@ class _ClockPainter extends CustomPainter {
               : const Rect.fromLTWH(-5, -5, 10, 10),
           const Radius.circular(1.3),
         ),
-        paint,
+        Paint()..color = accent,
       );
       canvas.restore();
     }
     final tip = center + Offset.fromDirection(start, near ? r + 3 : r);
-    paint
-      ..style = PaintingStyle.fill
-      ..color = PanelStyle.mint;
-    canvas.drawCircle(tip, 5, paint);
-    paint.color = PanelStyle.surface;
-    canvas.drawCircle(tip, 2.6, paint);
+    canvas.drawCircle(tip, 5, Paint()..color = PanelStyle.mint);
+    canvas.drawCircle(tip, 2.6, Paint()..color = PanelStyle.surface);
   }
 
   @override

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todolist/models/deadline.dart';
@@ -7,6 +8,7 @@ import 'package:todolist/models/todo.dart';
 import 'package:todolist/pages/home_page.dart';
 import 'package:todolist/widgets/deadline_panel.dart';
 import 'package:todolist/widgets/hourglass.dart';
+import 'package:todolist/widgets/panel_style.dart';
 import 'package:todolist/widgets/task_card.dart';
 import 'package:todolist/widgets/tracking_dial.dart';
 
@@ -215,6 +217,43 @@ void main() {
     expect(tasks.first.manualOrder, 10);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'multi-day dials keep a full ring and highlight only the extra hours',
+    (tester) async {
+      final face = find.descendant(
+        of: find.byType(TrackingDial),
+        matching: find.widgetWithText(CustomPaint, '还剩'),
+      );
+      for (final hours in [54, 48, 24, 6]) {
+        final todo = task('交稿', hours * 60)..pinned = hours == 48;
+        await open(tester, [todo]);
+        final accent = PanelStyle.deadlineColor(Duration(hours: hours));
+        final ring =
+            hours > 24
+                ? Color.lerp(PanelStyle.track, accent, .52)!
+                : PanelStyle.track;
+        expect(face, paints..circle(color: ring, style: PaintingStyle.stroke));
+        if (hours == 48) {
+          expect(face, paintsExactlyCountTimes(#drawArc, 0));
+        } else {
+          expect(
+            face,
+            paints..arc(
+              color: accent,
+              sweepAngle: hours == 24 ? 2 * math.pi : math.pi / 2,
+            ),
+          );
+        }
+        expect(
+          face,
+          paints
+            ..rrect(color: accent)
+            ..circle(color: PanelStyle.mint),
+        );
+      }
+    },
+  );
 
   testWidgets('dial and hourglass cover the last second and 24-hour boundary', (
     tester,
