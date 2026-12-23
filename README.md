@@ -116,15 +116,15 @@ dependencies:
 本项目配置了GitHub Actions，支持：
 
 - **自动构建** - 推送代码到main分支自动构建APK
-- **手动触发** - 可以手动设置版本号并构建
-- **自动发布** - 自动创建GitHub Release并上传APK文件
+- **手动触发** - 此分支默认只构建签名 APK 和 AAB，构建产物保留 30 天。
+- **公开发布** - 手动构建时勾选发布选项，或推送以 `v` 开头的版本标签。
 
 ### 手动触发构建
 1. 进入GitHub仓库的Actions页面
 2. 选择 "Build and Release APK" 工作流
 3. 点击 "Run workflow"
-4. 填写版本号和发布说明
-5. 等待构建完成并下载APK
+4. 选择 `feat/quest-countdown` 分支，版本号留空时沿用 `pubspec.yaml`。仅在需要公开发布时勾选 “Publish signed packages to GitHub Releases” 并填写发布说明。
+5. 构建完成后在本次运行的 Artifacts 区域下载 APK 和 AAB。
 
 ## 📈 版本历史
 
