@@ -5,6 +5,7 @@ import '../models/task_order.dart';
 import '../widgets/reorderable_task.dart';
 import '../models/deadline.dart';
 import '../widgets/deadline_panel.dart';
+import '../widgets/completion_log.dart';
 import '../widgets/panel_style.dart';
 import '../services/storage_helper.dart';
 import '../services/hitokoto_service.dart';
@@ -43,6 +44,8 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   bool _loading = true;
   bool _failed = false;
   bool _showDone = false;
+  DateTime? _historyDate;
+  final _finishing = <Todo, Timer>{};
   TaskOrder _order = TaskOrder.deadline;
   bool _grid = true;
 
@@ -56,6 +59,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    for (final timer in _finishing.values) {
+      timer.cancel();
+    }
     _quote.dispose();
     _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -79,11 +85,13 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     final now = widget.clock();
     var changed = false;
     var hasRepeat = false;
+    final archived = <Todo>[];
     for (final todo in _todos) {
       if (todo.repeat == null || todo.isDeleted) continue;
       hasRepeat = true;
-      if (todo.refreshRepeat(now)) changed = true;
+      if (todo.refreshRepeat(now, onArchive: archived.add)) changed = true;
     }
+    if (archived.isNotEmpty) _todos.addAll(archived);
     if (hasRepeat) {
       final next = DateTime(now.year, now.month, now.day + 1);
       _midnight = Timer(next.difference(now), _refreshDay);
@@ -145,7 +153,11 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         if (todo == null) {
           _todos.add(result);
           _showDone = false;
+          _historyDate = null;
         } else {
+          if (todo.isDone && !result.isDone) {
+            _todos.add(todo.completedOccurrence());
+          }
           _todos[_todos.indexOf(todo)] = result;
         }
       });
@@ -167,9 +179,37 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _toggle(Todo todo) => _change(() {
-    todo.isDone = !todo.isDone;
-    if (todo.isDone) todo.pinned = false;
+    todo.toggleDone(widget.clock());
   });
+
+  void _complete(Todo todo) {
+    if (todo.isDone || _finishing.containsKey(todo)) return;
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      // Save immediately. Only the outgoing card stays for the animation.
+      _finishing[todo] = Timer(TaskCard.finishDuration, () {
+        setState(() => _finishing.remove(todo));
+      });
+    }
+    _toggle(todo);
+  }
+
+  Future<void> _pickHistoryDate(CompletionHistory history) async {
+    final dates = history.byDay.keys.whereType<DateTime>().toList()..sort();
+    if (dates.isEmpty) return;
+    final picked = await showDatePicker(
+      context: context,
+      helpText: '选择完成日期',
+      firstDate: dates.first,
+      lastDate: dates.last,
+      currentDate: widget.clock(),
+      initialDate:
+          history.byDay.containsKey(_historyDate) && _historyDate != null
+              ? _historyDate
+              : dates.last,
+      selectableDayPredicate: history.byDay.containsKey,
+    );
+    if (mounted && picked != null) setState(() => _historyDate = picked);
+  }
 
   Future<void> _chooseTracked(List<Todo> active, DateTime now) async {
     final options = [...active]..sort(TaskOrder.deadline.compare);
@@ -303,8 +343,17 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     }
     final active = _todos.where((t) => !t.isDeleted && !t.isDone).toList();
     final done = _todos.where((t) => !t.isDeleted && t.isDone).toList();
-    final sorted = _showDone ? done : active;
-    sorted.sort(_order.compare);
+    active.sort(_order.compare);
+    final repeatingDone = done.where((t) => t.repeat != null).toList();
+    final history = CompletionHistory(done);
+    final entries = _showDone ? history.entries(_historyDate) : const <Todo>[];
+    final visible =
+        _finishing.isEmpty
+            ? active
+            : ([
+              ...active,
+              ..._finishing.keys.where((t) => t.isDone && !t.isDeleted),
+            ]..sort(_order.compare));
     final size = MediaQuery.sizeOf(context);
     final split = size.width >= 600 && size.height < 510;
     return Scaffold(
@@ -317,14 +366,18 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             child: LiveClock(
               clock: widget.clock,
               builder: (now) {
-                final overview = DeadlineOverview(active, now, completed: done);
+                final overview = DeadlineOverview(
+                  active,
+                  now,
+                  completed: repeatingDone,
+                );
                 final items =
-                    _order == TaskOrder.priority && !_showDone
+                    _order == TaskOrder.priority
                         ? [
-                          ...overview.overdue,
-                          ...sorted.where((t) => t.dateTime.isAfter(now)),
+                          ...visible.where((t) => !t.dateTime.isAfter(now)),
+                          ...visible.where((t) => t.dateTime.isAfter(now)),
                         ]
-                        : sorted;
+                        : visible;
                 final panel = Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: DeadlinePanel(
@@ -344,9 +397,17 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                       SliverToBoxAdapter(child: panel),
                     ],
                     SliverToBoxAdapter(
-                      child: _toolbar(active.length, done.length),
+                      child: _toolbar(active.length, history, now),
                     ),
-                    if (items.isEmpty)
+                    if (_showDone && entries.isNotEmpty)
+                      CompletionLog(
+                        entries: entries,
+                        today: now,
+                        onReopen: _toggle,
+                        onEdit: _edit,
+                        onTrash: _trash,
+                      )
+                    else if (_showDone || items.isEmpty)
                       SliverFillRemaining(
                         hasScrollBody: false,
                         child: _empty(done.isNotEmpty),
@@ -420,6 +481,17 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         final compact = _grid && columns > 1 && textScale <= 1.15;
         Widget buildTile(BuildContext context, int index) {
           final todo = items[index];
+          if (_finishing.containsKey(todo) && todo.isDone) {
+            return TaskCard(
+              key: ObjectKey(todo),
+              todo: todo.copyWith(isDone: false),
+              now: now,
+              compact: compact,
+              finishing: true,
+              onEdit: () {},
+              onToggle: () {},
+            );
+          }
           return ReorderableTask(
             key: ObjectKey(todo),
             todo: todo,
@@ -446,7 +518,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                 now: now,
                 compact: compact,
                 onEdit: () => _edit(todo),
-                onToggle: () => _toggle(todo),
+                onToggle: () => _complete(todo),
               ),
             ),
           );
@@ -555,7 +627,8 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _toolbar(int active, int done) {
+  Widget _toolbar(int active, CompletionHistory history, DateTime now) {
+    final done = history.countToday(now);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 8, 8, 6),
       child: Wrap(
@@ -566,34 +639,61 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             spacing: 18,
             children: [_tab(false, '进行中 $active'), _tab(true, '已完成 $done')],
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PopupMenuButton<TaskOrder>(
-                tooltip: '排序方式',
-                initialValue: _order,
-                onSelected: (value) => setState(() => _order = value),
-                icon: Icon(switch (_order) {
-                  TaskOrder.deadline => Icons.sort_rounded,
-                  TaskOrder.priority => Icons.flag_outlined,
-                  TaskOrder.manual => Icons.drag_indicator_rounded,
-                }),
-                itemBuilder:
-                    (_) => [
-                      for (final order in TaskOrder.values)
-                        PopupMenuItem(value: order, child: Text(order.title)),
-                    ],
-              ),
-              IconButton(
-                tooltip: _grid ? '切换到列表' : '切换到网格',
-                icon: Icon(
-                  _grid ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
-                  size: 21,
+          if (_showDone)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_historyDate != null)
+                  IconButton(
+                    tooltip: '显示全部日期',
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => setState(() => _historyDate = null),
+                  ),
+                IconButton(
+                  tooltip: '选择完成日期',
+                  icon: Icon(
+                    Icons.calendar_month_outlined,
+                    size: 22,
+                    color: _historyDate == null ? null : PanelStyle.mint,
+                  ),
+                  onPressed:
+                      history.byDay.keys.any((d) => d != null)
+                          ? () => _pickHistoryDate(history)
+                          : null,
                 ),
-                onPressed: () => setState(() => _grid = !_grid),
-              ),
-            ],
-          ),
+              ],
+            )
+          else
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PopupMenuButton<TaskOrder>(
+                  tooltip: '排序方式',
+                  initialValue: _order,
+                  onSelected: (value) => setState(() => _order = value),
+                  icon: Icon(switch (_order) {
+                    TaskOrder.deadline => Icons.sort_rounded,
+                    TaskOrder.priority => Icons.flag_outlined,
+                    TaskOrder.manual => Icons.drag_indicator_rounded,
+                  }),
+                  itemBuilder:
+                      (_) => [
+                        for (final order in TaskOrder.values)
+                          PopupMenuItem(value: order, child: Text(order.title)),
+                      ],
+                ),
+                IconButton(
+                  tooltip: _grid ? '切换到列表' : '切换到网格',
+                  icon: Icon(
+                    _grid
+                        ? Icons.view_agenda_outlined
+                        : Icons.grid_view_rounded,
+                    size: 21,
+                  ),
+                  onPressed: () => setState(() => _grid = !_grid),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -605,7 +705,11 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       button: true,
       selected: selected,
       child: InkWell(
-        onTap: () => setState(() => _showDone = done),
+        onTap:
+            () => setState(() {
+              _showDone = done;
+              _historyDate = null;
+            }),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 13),
           child: Text(
@@ -628,7 +732,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            _showDone
+            _historyDate != null
+                ? '这一天没有完成记录'
+                : _showDone
                 ? '还没有完成的任务'
                 : hasDone
                 ? '任务已全部完成'
@@ -636,10 +742,16 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 10),
-          Text(
-            _showDone ? '点任务右侧的圆圈即可完成' : '点「新任务」开始倒计时',
-            style: const TextStyle(color: PanelStyle.muted),
-          ),
+          if (_historyDate != null)
+            TextButton(
+              onPressed: () => setState(() => _historyDate = null),
+              child: const Text('查看全部记录'),
+            )
+          else
+            Text(
+              _showDone ? '点任务右侧的圆圈即可完成' : '点「新任务」开始倒计时',
+              style: const TextStyle(color: PanelStyle.muted),
+            ),
         ],
       ),
     ),

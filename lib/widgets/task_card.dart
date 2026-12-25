@@ -13,6 +13,7 @@ class TaskCard extends StatelessWidget {
     required this.onEdit,
     required this.onToggle,
     this.compact = false,
+    this.finishing = false,
   });
 
   final Todo todo;
@@ -20,6 +21,8 @@ class TaskCard extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onToggle;
   final bool compact;
+  final bool finishing;
+  static const finishDuration = Duration(milliseconds: 300);
 
   @override
   Widget build(BuildContext context) {
@@ -29,12 +32,15 @@ class TaskCard extends StatelessWidget {
     final description = todo.description.trim().replaceAll(RegExp(r'\s+'), ' ');
     const meta = TextStyle(color: PanelStyle.muted, fontSize: 12);
     final radius = BorderRadius.circular(16);
-    return Material(
-      color: PanelStyle.taskSurface(deadline),
+    final card = Material(
+      color:
+          finishing
+              ? const Color(0xff17443c)
+              : PanelStyle.taskSurface(deadline),
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side: BorderSide(
-          color: todo.pinned ? PanelStyle.mint : PanelStyle.border,
+          color: finishing || todo.pinned ? PanelStyle.mint : PanelStyle.border,
         ),
       ),
       child: InkWell(
@@ -71,12 +77,12 @@ class TaskCard extends StatelessWidget {
                       tooltip: todo.isDone ? '重新开启任务' : '完成任务',
                       onPressed: onToggle,
                       icon: Icon(
-                        todo.isDone
+                        todo.isDone || finishing
                             ? Icons.check_circle_rounded
                             : Icons.circle_outlined,
                         size: 22,
                         color:
-                            todo.isDone
+                            todo.isDone || finishing
                                 ? PanelStyle.mint
                                 : const Color(0xff8b99ac),
                       ),
@@ -92,6 +98,27 @@ class TaskCard extends StatelessWidget {
                 _details(deadline, description, due, meta, accent),
             ],
           ),
+        ),
+      ),
+    );
+    if (!finishing) return card;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: finishDuration,
+          child: card,
+          builder: (context, value, child) {
+            final exit = const Interval(
+              .4,
+              1,
+              curve: Curves.easeInCubic,
+            ).transform(value);
+            return Opacity(
+              opacity: 1 - exit,
+              child: Transform.scale(scale: 1 - .45 * exit, child: child),
+            );
+          },
         ),
       ),
     );

@@ -326,6 +326,7 @@ class _EditTodoPageState extends State<EditTodoPage> {
                 ? now
                 : original?.cycleStartedAt,
         isDone: !changed && (original?.isDone ?? false),
+        completedAt: changed ? null : original?.completedAt,
       ),
     );
   }

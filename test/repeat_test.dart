@@ -111,7 +111,7 @@ void main() {
     (tester) async {
       var now = DateTime(2026, 12, 31, 23, 59, 55);
       final task = repeating(daily, DateTime(2026, 12, 31, 8, 30))
-        ..isDone = true;
+        ..toggleDone(now);
       final todos = [task];
       int saves = 0;
       await tester.pumpWidget(
@@ -147,7 +147,12 @@ void main() {
       now = DateTime(2027, 2, 12, 6);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(todos.single.dateTime, DateTime(2027, 2, 12, 8, 30));
+      expect(task.dateTime, DateTime(2027, 2, 12, 8, 30));
+      expect(todos.length, 2);
+      final previous = todos.singleWhere((t) => t.isDone);
+      expect(previous.repeat, isNull);
+      expect(previous.completedAt, DateTime(2026, 12, 31, 23, 59, 55));
+      expect(find.text('已完成 0'), findsOneWidget);
       expect(saves, 2);
       await tester.pumpWidget(const SizedBox.shrink());
     },

@@ -249,7 +249,7 @@ void main() {
       final late = due('上周任务', -1);
       final soon = due('短期任务', 2);
       final later = due('远期任务', 240);
-      final finished = due('已交付', 1)..isDone = true;
+      final finished = due('已交付', 1)..toggleDone(now);
       final deleted = due('已删除', 1)..deletedAt = now;
       await pumpBoard(tester, [later, late, soon, finished, deleted]);
       DeadlinePanel panel() =>
@@ -260,7 +260,10 @@ void main() {
       expect(find.byType(TaskCard), findsNWidgets(3));
       await tester.tap(find.text('已完成 1'));
       await tester.pumpAndSettle();
-      expect(tester.widget<TaskCard>(find.byType(TaskCard)).todo, finished);
+      expect(find.text(finished.title), findsOneWidget);
+      expect(find.byType(TaskCard), findsNothing);
+      expect(find.byTooltip('选择完成日期'), findsOneWidget);
+      expect(find.byTooltip('排序方式'), findsNothing);
       expect(panel().overview.next!.todo, soon);
       await tester.tap(find.text('进行中 3'));
       await tester.pumpAndSettle();
@@ -269,7 +272,6 @@ void main() {
         find.descendant(of: card, matching: find.byTooltip('完成任务')),
       );
       await tester.pumpAndSettle();
-      expect(panel().overview.next!.todo, later);
       expect(panel().overview.next!.todo, later);
       expect(find.byType(TaskCard), findsNWidgets(2));
       await tester.tap(find.byTooltip('切换到列表'));

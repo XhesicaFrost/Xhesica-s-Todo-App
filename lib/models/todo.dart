@@ -37,6 +37,8 @@ class Todo {
   final RepeatSchedule? repeat;
   DateTime? cycleStartedAt;
   bool isDone;
+  // Legacy completions have no known time. Never substitute the deadline.
+  DateTime? completedAt;
   bool pinned;
   int? manualOrder;
   Color? color;
@@ -51,6 +53,7 @@ class Todo {
     this.repeat,
     this.cycleStartedAt,
     this.isDone = false,
+    this.completedAt,
     this.pinned = false,
     this.manualOrder,
     this.color,
@@ -62,18 +65,38 @@ class Todo {
 
   bool get isDeleted => deletedAt != null;
 
-  /// Keep one record per series. Jump straight to the current cycle after
-  /// time away, without generating missed tasks or modifying the trash.
-  bool refreshRepeat(DateTime now) {
+  void toggleDone(DateTime now) {
+    isDone = !isDone;
+    completedAt = isDone ? now : null;
+    if (isDone) pinned = false;
+  }
+
+  // Previous occurrences are independent, so reopening one never resets
+  // the live series or generates extra entries on the timeline.
+  Todo completedOccurrence() => Todo(
+    title: title,
+    description: description,
+    createdAt: createdAt,
+    dateTime: dateTime,
+    completedAt: completedAt,
+    isDone: true,
+    color: color,
+    priority: priority,
+  );
+
+  /// Keep one live series, skipping dates missed while the app was closed.
+  bool refreshRepeat(DateTime now, {ValueChanged<Todo>? onArchive}) {
     final schedule = repeat;
     if (schedule == null ||
         isDeleted ||
         !dateTime.isBefore(DateTime(now.year, now.month, now.day))) {
       return false;
     }
+    if (isDone) onArchive?.call(completedOccurrence());
     dateTime = schedule.onOrAfterDay(now);
     cycleStartedAt = schedule.cycleStart(dateTime);
     isDone = false;
+    completedAt = null;
     return true;
   }
 
@@ -104,6 +127,7 @@ class Todo {
       description: description ?? this.description,
       dateTime: dateTime ?? this.dateTime,
       isDone: isDone ?? this.isDone,
+      completedAt: (isDone ?? this.isDone) ? completedAt : null,
       color: color ?? this.color,
       priority: priority ?? this.priority,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -123,6 +147,8 @@ class Todo {
       'description': description,
       'dateTime': dateTime.toIso8601String(),
       'isDone': isDone,
+      if (isDone && completedAt != null)
+        'completedAt': completedAt!.toIso8601String(),
       'color': color?.toARGB32(), // 保存颜色值，可为null
       'priority': priority.index, // 保存枚举索引
       'deletedAt': deletedAt?.toIso8601String(),
@@ -144,6 +170,7 @@ class Todo {
       description: json['description'] ?? '',
       dateTime: DateTime.parse(json['dateTime']),
       isDone: json['isDone'] ?? false,
+      completedAt: DateTime.tryParse(json['completedAt'] ?? ''),
       color: json['color'] != null ? Color(json['color']) : null,
       priority:
           json['priority'] != null

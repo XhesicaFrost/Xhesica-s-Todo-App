@@ -66,9 +66,14 @@ void main() {
       expect(again.single.createdAt, todos.single.createdAt);
       expect(again.single.dateTime, end);
       final first = StorageHelper.saveTodoList(todos);
-      todos.single.isDone = true;
+      todos.single.toggleDone(start);
       await Future.wait([first, StorageHelper.saveTodoList(todos)]);
-      expect((await StorageHelper.loadTodoList()).single.isDone, isTrue);
+      final saved = (await StorageHelper.loadTodoList()).single;
+      expect(saved.isDone, isTrue);
+      expect(saved.completedAt, start);
+      saved.toggleDone(end);
+      await StorageHelper.saveTodoList([saved]);
+      expect((await StorageHelper.loadTodoList()).single.completedAt, isNull);
     },
   );
 
